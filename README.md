@@ -73,6 +73,23 @@ git fetch upstream
 git log --oneline upstream/main..main
 ```
 
+## 🛠️ Maintenance: Post-Upgrade Rebuild
+
+**After any `apt upgrade` that upgrades KWin packages**, rebuild the plugin:
+
+```bash
+# Check if kwin-dev upgraded
+dpkg -l | grep kwin-dev
+
+# If yes, rebuild:
+cd ~/kwin-gestures-fork && rm -rf build && mkdir build && cd build
+cmake .. -DCMAKE_INSTALL_PREFIX=/usr && make -j$(nproc)
+sudo cp src/kwin/kwin_gestures.so /usr/lib/x86_64-linux-gnu/qt6/plugins/kwin/effects/plugins/
+qdbus6 org.kde.KWin /KWin reconfigure
+```
+
+See [docs/upgrade-breakage-fix.md](docs/upgrade-breakage-fix.md) for detailed incident report.
+
 ---
 
 # Original Upstream README
