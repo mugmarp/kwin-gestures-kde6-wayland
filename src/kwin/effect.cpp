@@ -10,6 +10,7 @@ const QString configFile = QStandardPaths::writableLocation(QStandardPaths::Conf
 
 Effect::Effect()
 {
+    qCDebug(KWIN_GESTURES) << "Effect constructor called";
     libgestures::Input::setImplementation(new KWinInput);
     libgestures::WindowInfoProvider::setImplementation(new KWinWindowInfoProvider);
 
@@ -22,8 +23,11 @@ Effect::Effect()
     reconfigure(ReconfigureAll);
 
     if (!QFile::exists(configFile)) {
+        qCDebug(KWIN_GESTURES) << "Config file does not exist, creating:" << configFile;
         QFile(configFile).open(QIODevice::WriteOnly);
         configureWatcher();
+    } else {
+        qCDebug(KWIN_GESTURES) << "Config file exists:" << configFile;
     }
 
     connect(&m_configFileWatcher, &QFileSystemWatcher::directoryChanged, this, &Effect::slotConfigDirectoryChanged);
@@ -58,21 +62,29 @@ void Effect::reconfigure(ReconfigureFlags flags)
 {
     Q_UNUSED(flags)
 
+    qCDebug(KWIN_GESTURES) << "Reconfiguring effect...";
+
     try {
+        qCDebug(KWIN_GESTURES) << "Loading config from:" << configFile;
         const auto config = YAML::LoadFile(configFile.toStdString());
         m_autoReload = config["autoreload"].as<bool>(true);
+        qCDebug(KWIN_GESTURES) << "Auto-reload:" << m_autoReload;
         auto gestureRecognizer = config["touchpad"].as<std::shared_ptr<libgestures::GestureRecognizer>>();
+        qCDebug(KWIN_GESTURES) << "Gesture recognizer loaded, gestures count:" << gestureRecognizer->gestures().size();
 
         // Set the gesture recognizer on all conditions for stateful gesture support
         for (const auto &gesture : gestureRecognizer->gestures()) {
+            qCDebug(KWIN_GESTURES) << "Gesture fingers:" << gesture->fingers();
             for (const auto &condition : gesture->conditions()) {
-                // Need to cast away const since setGestureRecognizer is not const
-                // This is safe because we're only setting a pointer that doesn't affect logical constness
-                const_cast<libgestures::Condition *>(condition.get())->setGestureRecognizer(gestureRecognizer.get());
-            }
+                        qCDebug(KWIN_GESTURES) << "  Condition type:" << (int)condition->conditionType();
+                        // Need to cast away const since setGestureRecognizer is not const
+                        // This is safe because we're only setting a pointer that doesn't affect logical constness
+                        const_cast<libgestures::Condition *>(condition.get())->setGestureRecognizer(gestureRecognizer.get());
+                    }
         }
 
         m_inputEventFilter->setTouchpadGestureRecognizer(gestureRecognizer);
+        qCDebug(KWIN_GESTURES) << "Gesture recognizer set on input filter";
     } catch (const YAML::Exception &e) {
         qCritical(KWIN_GESTURES).noquote() << QStringLiteral("Failed to load configuration: ") + QString::fromStdString(e.msg)
                 + " (line " + QString::number(e.mark.line) + ", column " + QString::number(e.mark.column) + ")";

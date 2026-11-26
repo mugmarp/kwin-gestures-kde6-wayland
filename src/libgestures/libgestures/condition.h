@@ -47,6 +47,11 @@ public:
     void setConditionType(const ConditionType &type);
 
     /**
+     * Returns the condition type.
+     */
+    ConditionType conditionType() const;
+
+    /**
      * Sets the previous swipe direction to check for.
      * Only applicable when condition type is PreviousSwipeDirection.
      */

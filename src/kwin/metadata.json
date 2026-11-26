@@ -14,5 +14,9 @@
         "License": "GPL",
         "Name": "Gestures"
     },
-    "X-KDE-ConfigModule": "kwin_gestures_kcm"
+    "X-KDE-ConfigModule": "kwin_gestures_kcm",
+    "X-KDE-PluginInfo-Name": "kwin4_effect_kwin_gestures",
+    "X-KDE-Library": "kwin_gestures",
+    "X-KDE-PluginInfo-Category": "Tools",
+    "X-KDE-ServiceTypes": "KWin/Effect"
 }

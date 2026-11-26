@@ -193,20 +193,39 @@ void GestureRecognizer::swipeGestureBegin(const uint8_t &fingerCount)
 
 void GestureRecognizer::swipeGestureCancel()
 {
+    // Store cancelled direction for stateful gestures (mark with special flag if needed)
+    if (!m_activeSwipeGestures.empty()) {
+        SwipeDirection physicalDirection;
+        if (m_currentSwipeAxis == Axis::Vertical) {
+            physicalDirection = m_currentSwipeDelta.y() < 0 ? SwipeDirection::Up : SwipeDirection::Down;
+        } else {
+            physicalDirection = m_currentSwipeDelta.x() < 0 ? SwipeDirection::Left : SwipeDirection::Right;
+        }
+
+        // Store but could add a "cancelled" flag in future if needed
+        for (const auto &gesture : m_activeSwipeGestures) {
+            m_lastSwipeDirection[gesture->fingers()] = physicalDirection;
+        }
+    }
     gestureCancel(m_activeSwipeGestures);
 }
 
 bool GestureRecognizer::swipeGestureEnd()
 {
-    // Store the last swipe direction for stateful gestures
-    // We need to determine the direction from the active gestures
+    // Store the PHYSICAL swipe direction for stateful gestures
+    // Compute from actual swipe delta, not configured direction
     if (!m_activeSwipeGestures.empty()) {
-        // Use the direction from the first active gesture that matches the overall direction
+        // Determine physical direction from accumulated delta
+        SwipeDirection physicalDirection;
+        if (m_currentSwipeAxis == Axis::Vertical) {
+            physicalDirection = m_currentSwipeDelta.y() < 0 ? SwipeDirection::Up : SwipeDirection::Down;
+        } else {
+            physicalDirection = m_currentSwipeDelta.x() < 0 ? SwipeDirection::Left : SwipeDirection::Right;
+        }
+
+        // Store for each finger count in active gestures
         for (const auto &gesture : m_activeSwipeGestures) {
-            if (gesture->direction() != SwipeDirection::Any) {
-                m_lastSwipeDirection[gesture->fingers()] = gesture->direction();
-                break;
-            }
+            m_lastSwipeDirection[gesture->fingers()] = physicalDirection;
         }
     }
     return gestureEnd(m_activeSwipeGestures);

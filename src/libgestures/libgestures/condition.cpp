@@ -55,6 +55,24 @@ bool Condition::isPreviousSwipeDirectionConditionSatisfied() const
     }
 
     const auto lastDirection = m_gestureRecognizer->lastSwipeDirection(m_previousSwipeFingerCount);
+
+    // Support compound direction matching:
+    // - LeftRight matches Left and Right
+    // - UpDown matches Up and Down
+    // - Any matches everything
+    if (m_previousSwipeDirection == SwipeDirection::Any) {
+        return lastDirection != SwipeDirection::Any;
+    }
+
+    // Check if the expected direction is a compound that contains the last direction
+    if (m_previousSwipeDirection == SwipeDirection::LeftRight) {
+        return lastDirection == SwipeDirection::Left || lastDirection == SwipeDirection::Right;
+    }
+    if (m_previousSwipeDirection == SwipeDirection::UpDown) {
+        return lastDirection == SwipeDirection::Up || lastDirection == SwipeDirection::Down;
+    }
+
+    // Exact match for specific directions
     return lastDirection == m_previousSwipeDirection;
 }
 
@@ -81,6 +99,11 @@ void Condition::setNegateWindowState(const bool &negate)
 void Condition::setConditionType(const ConditionType &type)
 {
     m_conditionType = type;
+}
+
+ConditionType Condition::conditionType() const
+{
+    return m_conditionType;
 }
 
 void Condition::setPreviousSwipeDirection(const SwipeDirection &direction)
