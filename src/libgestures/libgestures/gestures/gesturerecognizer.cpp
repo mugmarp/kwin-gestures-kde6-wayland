@@ -193,20 +193,8 @@ void GestureRecognizer::swipeGestureBegin(const uint8_t &fingerCount)
 
 void GestureRecognizer::swipeGestureCancel()
 {
-    // Store cancelled direction for stateful gestures (mark with special flag if needed)
-    if (!m_activeSwipeGestures.empty()) {
-        SwipeDirection physicalDirection;
-        if (m_currentSwipeAxis == Axis::Vertical) {
-            physicalDirection = m_currentSwipeDelta.y() < 0 ? SwipeDirection::Up : SwipeDirection::Down;
-        } else {
-            physicalDirection = m_currentSwipeDelta.x() < 0 ? SwipeDirection::Left : SwipeDirection::Right;
-        }
-
-        // Store but could add a "cancelled" flag in future if needed
-        for (const auto &gesture : m_activeSwipeGestures) {
-            m_lastSwipeDirection[gesture->fingers()] = physicalDirection;
-        }
-    }
+    // Do NOT store cancelled direction - only completed gestures should update history
+    // Cancelled gestures (below threshold, wrong direction, speed mismatch) should not pollute history
     gestureCancel(m_activeSwipeGestures);
 }
 
@@ -252,6 +240,8 @@ void GestureRecognizer::gestureBegin(const uint8_t &fingerCount, std::vector<std
     if (!activeGestures.empty())
         return;
 
+    // Find all matching gestures and select the best one based on specificity
+    std::vector<std::shared_ptr<TGesture>> candidates;
     for (const std::shared_ptr<Gesture> &gesture : m_gestures) {
         std::shared_ptr<TGesture> castedGesture = std::dynamic_pointer_cast<TGesture>(gesture);
         if (!castedGesture || !gesture->satisfiesConditions(fingerCount))
@@ -260,7 +250,26 @@ void GestureRecognizer::gestureBegin(const uint8_t &fingerCount, std::vector<std
         if (castedGesture->speed() != GestureSpeed::Any)
             m_isDeterminingSpeed = true;
 
-        activeGestures.push_back(castedGesture);
+        candidates.push_back(castedGesture);
+    }
+
+    // Select the most specific gesture (fewest conditions = less specific, more conditions = more specific)
+    // Also prefer gestures with conditions over those without (more specific = higher priority)
+    if (!candidates.empty()) {
+        std::shared_ptr<TGesture> best = candidates[0];
+        int bestSpecificity = -1;
+        
+        for (const auto &candidate : candidates) {
+            // Count conditions as specificity measure
+            int specificity = candidate->conditions().size();
+            // If same specificity, prefer the one that was registered first (earlier in list)
+            if (specificity > bestSpecificity) {
+                best = candidate;
+                bestSpecificity = specificity;
+            }
+        }
+        
+        activeGestures.push_back(best);
     }
 }
 

@@ -20,8 +20,8 @@ void GestureInputEventFilter::setTouchpadGestureRecognizer(const std::shared_ptr
     m_touchpadGestureRecognizer = gestureRecognizer;
 }
 
-#ifdef KWIN_6_3_OR_GREATER
-// KWin 6.3+ event-based API implementations
+#ifdef KWIN_6_5_OR_GREATER
+// KWin 6.5+ event-based API implementations
 
 bool GestureInputEventFilter::holdGestureBegin(KWin::PointerHoldGestureBeginEvent *event)
 {
@@ -221,7 +221,7 @@ bool GestureInputEventFilter::pinchGestureCancelled(KWin::PointerPinchGestureCan
 }
 
 #else
-// Legacy KWin < 6.3 API implementations
+// Legacy KWin < 6.5 API implementations
 
 bool GestureInputEventFilter::holdGestureBegin(int fingerCount, std::chrono::microseconds time)
 {

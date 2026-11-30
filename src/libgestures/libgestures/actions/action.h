@@ -68,6 +68,8 @@ public:
      */
     void addCondition(const std::shared_ptr<const Condition> &condition);
 
+    const std::vector<std::shared_ptr<const Condition>> &conditions() const { return m_conditions; }
+
     /**
      * @param blockOtherActions Whether this action should block all other actions, including actions belonging to
      * other custom and built-in gestures, from being executed during the gesture, if the action is executed.

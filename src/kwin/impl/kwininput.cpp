@@ -22,7 +22,7 @@ void KWinInput::keyboardKey(const uint32_t &key, const bool &state)
 {
     m_keyboard->processKey(
         key,
-#ifdef KWIN_6_3_OR_GREATER
+#ifdef KWIN_6_5_OR_GREATER
         state ? KWin::KeyboardKeyState::Pressed : KWin::KeyboardKeyState::Released,
 #else
         state ? KWin::InputRedirection::KeyboardKeyPressed : KWin::InputRedirection::KeyboardKeyReleased,
@@ -35,7 +35,7 @@ void KWinInput::mouseButton(const uint32_t &button, const bool &state)
 {
     m_pointer->processButton(
         button,
-#ifdef KWIN_6_3_OR_GREATER
+#ifdef KWIN_6_5_OR_GREATER
         state ? KWin::PointerButtonState::Pressed : KWin::PointerButtonState::Released,
 #else
         state ? KWin::InputRedirection::PointerButtonPressed : KWin::InputRedirection::PointerButtonReleased,
@@ -117,7 +117,7 @@ bool InputDevice::isLidSwitch() const
     return false;
 }
 
-#ifndef KWIN_6_3_OR_GREATER
+#ifndef KWIN_6_5_OR_GREATER
 QString InputDevice::sysName() const
 {
     return name();

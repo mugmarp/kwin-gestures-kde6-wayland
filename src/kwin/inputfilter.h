@@ -23,8 +23,8 @@ public:
 
     void setTouchpadGestureRecognizer(const std::shared_ptr<libgestures::GestureRecognizer> &gestureRecognizer);
 
-#ifdef KWIN_6_3_OR_GREATER
-    // KWin 6.3+ uses event structs for gestures
+#ifdef KWIN_6_5_OR_GREATER
+    // KWin 6.5+ uses event structs for gestures
     bool holdGestureBegin(KWin::PointerHoldGestureBeginEvent *event) override;
     void holdGestureUpdate(const qreal &delta);
     bool holdGestureEnd(KWin::PointerHoldGestureEndEvent *event) override;

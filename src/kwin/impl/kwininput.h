@@ -19,7 +19,7 @@ class InputDevice : public KWin::InputDevice
     bool isTabletModeSwitch() const override;
     bool isLidSwitch() const override;
 
-#ifndef KWIN_6_3_OR_GREATER
+#ifndef KWIN_6_5_OR_GREATER
     QString sysName() const override;
     KWin::LEDs leds() const override;
     void setLeds(KWin::LEDs leds) override;

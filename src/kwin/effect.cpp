@@ -73,15 +73,22 @@ void Effect::reconfigure(ReconfigureFlags flags)
         qCDebug(KWIN_GESTURES) << "Gesture recognizer loaded, gestures count:" << gestureRecognizer->gestures().size();
 
         // Set the gesture recognizer on all conditions for stateful gesture support
-        for (const auto &gesture : gestureRecognizer->gestures()) {
-            qCDebug(KWIN_GESTURES) << "Gesture fingers:" << gesture->fingers();
-            for (const auto &condition : gesture->conditions()) {
+                for (const auto &gesture : gestureRecognizer->gestures()) {
+                    qCDebug(KWIN_GESTURES) << "Gesture fingers:" << gesture->fingers();
+                    for (const auto &condition : gesture->conditions()) {
                         qCDebug(KWIN_GESTURES) << "  Condition type:" << (int)condition->conditionType();
                         // Need to cast away const since setGestureRecognizer is not const
                         // This is safe because we're only setting a pointer that doesn't affect logical constness
                         const_cast<libgestures::Condition *>(condition.get())->setGestureRecognizer(gestureRecognizer.get());
                     }
-        }
+                    // Also wire action-level conditions
+                    for (const auto &action : gesture->actions()) {
+                        for (const auto &condition : action->conditions()) {
+                            qCDebug(KWIN_GESTURES) << "  Action condition type:" << (int)condition->conditionType();
+                            const_cast<libgestures::Condition *>(condition.get())->setGestureRecognizer(gestureRecognizer.get());
+                        }
+                    }
+                }
 
         m_inputEventFilter->setTouchpadGestureRecognizer(gestureRecognizer);
         qCDebug(KWIN_GESTURES) << "Gesture recognizer set on input filter";

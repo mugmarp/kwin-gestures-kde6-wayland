@@ -36,6 +36,7 @@ public:
 
     // Accessors for stateful gesture support
     const std::vector<std::shared_ptr<const Condition>> &conditions() const { return m_conditions; }
+    const std::vector<std::shared_ptr<GestureAction>> &actions() const { return m_actions; }
     uint8_t fingers() const { return m_minimumFingers; }
 
 signals:
