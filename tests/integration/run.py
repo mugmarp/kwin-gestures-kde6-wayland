@@ -96,6 +96,29 @@ def run_session(root, baseline=False):
                      "Test windows mapped")
             assert call("/SwipeTest", "org.kde.kwin.SwipeTest.minimizeWindow", "Swipe Minimized") == "true"
 
+            # Separate calls allow timers, effects and other events to run between
+            # irregular movement updates; timestamps alone do not simulate this.
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", 3)
+            for x, y in [(0, 0), (.5, 0), (0, -1), (0, -3), (0, -4), (1, -8), (-1, -24)]:
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", x, y)
+                time.sleep(0.01)
+            state = snapshot()
+            assert inactive(state) and not state["showingDesktop"] and state["desktop"] == 1, state
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.finishSwipe", False)
+            wait_for(lambda s: s["overviewOwnsScreen"], "Streamed UP after sideways jitter")
+            swipe(400)
+            wait_for(inactive, "Close streamed Overview")
+            print("PASS: irregular streamed UP survives initial jitter and waits for release", flush=True)
+
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", 3)
+            for x, y in [(.5, 0), (0, -10), (0, -30)]:
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", x, y)
+                time.sleep(0.01)
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.finishSwipe", True)
+            time.sleep(0.1)
+            assert inactive(snapshot()), snapshot()
+            print("PASS: cancelling a streamed swipe prevents its desktop action", flush=True)
+
             swipe(400)
             state = wait_for(lambda s: s["showingDesktop"], "DOWN shows desktop")
             assert state["desktop"] == 1, state
@@ -133,6 +156,20 @@ def run_session(root, baseline=False):
             swipe(400)
             wait_for(inactive, "Close external Overview")
             print("PASS: externally opened Overview closes", flush=True)
+
+            config_path = root / "config/kwingestures.yml"
+            valid_config = config_path.read_text()
+            config_path.write_text(valid_config + "\n    - type: swipe\n      fingers: 3\n      direction: up\n      actions: [{ desktop_swipe: up }]\n")
+            call("/KWin", "org.kde.KWin.reconfigure")
+            assert "desktop_swipe conflicts with swipe binding" in (root / "kwin.log").read_text()
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.setShowingDesktop", True)
+            swipe(-400)
+            wait_for(lambda s: not s["showingDesktop"], "Restore after rejected reload")
+            time.sleep(0.15)
+            assert inactive(snapshot()), snapshot()
+            config_path.write_text(valid_config)
+            call("/KWin", "org.kde.KWin.reconfigure")
+            print("PASS: conflicting reload is rejected and the last valid bindings remain active", flush=True)
 
             before = snapshot()
             swipe(400, cancel=True)

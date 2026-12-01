@@ -22,6 +22,11 @@ The runner checks `/proc/<private-kwin-pid>/maps` to verify the staged candidate
 was actually loaded, and retains logs under `build-stateful-swipes/integration-*`.
 Synthetic events enter KWin's input spies and filters; they do not emulate the
 touchpad hardware or libinput recognition. No tap, hold or pinch events are sent.
+The irregular-stream regression sends begin/update/end over separate D-Bus calls
+with pauses, allowing real event-loop work between updates. It checks initial
+sideways jitter, release-only execution, and cancellation. A conflicting-reload
+case confirms the parser rejects overlapping bindings and retains the last valid
+configuration. The expanded candidate run currently has 17 checks.
 
 The private compositor keeps activities support enabled: disabling it caused
 Overview to crash during QML construction. The search check uses text matching a

@@ -64,21 +64,34 @@ public Q_SLOTS:
 
     void swipe(int fingers, double x, double y, bool cancelled)
     {
-        const auto time = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch());
-        KWin::PointerSwipeGestureBeginEvent begin{fingers, time};
+        beginSwipe(fingers);
+        for (int i = 0; i < 10; ++i)
+            updateSwipe(x / 10, y / 10);
+        finishSwipe(cancelled);
+    }
+
+    void beginSwipe(int fingers)
+    {
+        KWin::PointerSwipeGestureBeginEvent begin{fingers, timestamp()};
         KWin::input()->processSpies(&KWin::InputEventSpy::swipeGestureBegin, &begin);
         KWin::input()->processFilters(&KWin::InputEventFilter::swipeGestureBegin, &begin);
-        for (int i = 0; i < 10; ++i) {
-            KWin::PointerSwipeGestureUpdateEvent update{QPointF(x / 10, y / 10), time + std::chrono::milliseconds(i + 1)};
-            KWin::input()->processSpies(&KWin::InputEventSpy::swipeGestureUpdate, &update);
-            KWin::input()->processFilters(&KWin::InputEventFilter::swipeGestureUpdate, &update);
-        }
+    }
+
+    void updateSwipe(double x, double y)
+    {
+        KWin::PointerSwipeGestureUpdateEvent update{QPointF(x, y), timestamp()};
+        KWin::input()->processSpies(&KWin::InputEventSpy::swipeGestureUpdate, &update);
+        KWin::input()->processFilters(&KWin::InputEventFilter::swipeGestureUpdate, &update);
+    }
+
+    void finishSwipe(bool cancelled)
+    {
         if (cancelled) {
-            KWin::PointerSwipeGestureCancelEvent end{time + std::chrono::milliseconds(11)};
+            KWin::PointerSwipeGestureCancelEvent end{timestamp()};
             KWin::input()->processSpies(&KWin::InputEventSpy::swipeGestureCancelled, &end);
             KWin::input()->processFilters(&KWin::InputEventFilter::swipeGestureCancelled, &end);
         } else {
-            KWin::PointerSwipeGestureEndEvent end{time + std::chrono::milliseconds(11)};
+            KWin::PointerSwipeGestureEndEvent end{timestamp()};
             KWin::input()->processSpies(&KWin::InputEventSpy::swipeGestureEnd, &end);
             KWin::input()->processFilters(&KWin::InputEventFilter::swipeGestureEnd, &end);
         }
@@ -129,6 +142,12 @@ public Q_SLOTS:
             return false;
         quick->delegate()->setData("invalid QML for readiness guard test", QUrl());
         return !quick->delegate()->isReady();
+    }
+
+private:
+    static std::chrono::microseconds timestamp()
+    {
+        return std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now().time_since_epoch());
     }
 };
 
