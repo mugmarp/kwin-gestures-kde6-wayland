@@ -89,6 +89,11 @@ vertical bindings; do not append these to conflicting existing entries. Distance
 20 is a starting value in recognizer delta units, not a measured Windows threshold.
 `desktop_swipe` only accepts `up`/`down`, `on: end`, and no repeat interval.
 It must be the only action in a swipe gesture with the same direction.
+The parser also rejects other swipe bindings whose finger ranges and directions
+overlap a `desktop_swipe` binding, including `any` and `up_down` aliases. Conditions
+and speed are not treated as proof of exclusion. Consolidate these entries instead
+of relying on their order; legacy bindings without `desktop_swipe` keep their
+existing overlap behavior. Rejected reloads retain the last valid configuration.
 
 ## Phase 1 validation
 

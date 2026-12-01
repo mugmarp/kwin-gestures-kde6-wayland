@@ -169,6 +169,42 @@ private Q_SLOTS:
         QFETCH(QString, yaml);
         QVERIFY_EXCEPTION_THROWN(YAML::Load(yaml.toStdString()).as<std::shared_ptr<Gesture>>(), YAML::Exception);
     }
+
+    void overlappingBindingsAreRejected_data()
+    {
+        QTest::addColumn<QString>("other");
+        QTest::newRow("duplicate") << "{type: swipe, fingers: 3, direction: up, actions: [{desktop_swipe: up}]}";
+        QTest::newRow("legacy shortcut") << "{type: swipe, fingers: 3, direction: up, actions: [{plasma_shortcut: 'kwin,Overview'}]}";
+        QTest::newRow("any direction") << "{type: swipe, fingers: 3, direction: any, actions: []}";
+        QTest::newRow("vertical alias") << "{type: swipe, fingers: 3, direction: up_down, actions: []}";
+        QTest::newRow("finger range") << "{type: swipe, fingers: 2-4, direction: up, actions: []}";
+        QTest::newRow("condition is not exclusion proof") << "{type: swipe, fingers: 3, direction: up, conditions: [{window_class: firefox}], actions: []}";
+        QTest::newRow("speed is not exclusion proof") << "{type: swipe, fingers: 3, direction: up, speed: fast, actions: []}";
+    }
+    void overlappingBindingsAreRejected()
+    {
+        QFETCH(QString, other);
+        const auto desktop = YAML::Load("{type: swipe, fingers: 3, direction: up, actions: [{desktop_swipe: up}]}");
+        for (bool reverse : {false, true}) {
+            YAML::Node config;
+            config["gestures"].push_back(reverse ? YAML::Load(other.toStdString()) : YAML::Clone(desktop));
+            config["gestures"].push_back(reverse ? YAML::Clone(desktop) : YAML::Load(other.toStdString()));
+            QVERIFY_EXCEPTION_THROWN(config.as<std::shared_ptr<GestureRecognizer>>(), YAML::Exception);
+        }
+    }
+
+    void nonoverlappingAndLegacyBindingsStillLoad()
+    {
+        const auto config = YAML::Load(R"(
+gestures:
+  - {type: swipe, fingers: 3, direction: up, actions: [{desktop_swipe: up}]}
+  - {type: swipe, fingers: 3, direction: down, actions: [{desktop_swipe: down}]}
+  - {type: swipe, fingers: 4, direction: up, actions: []}
+  - {type: swipe, fingers: 3, direction: left_right, actions: []}
+  - {type: swipe, fingers: 3, direction: left, actions: []}
+)");
+        QCOMPARE(config.as<std::shared_ptr<GestureRecognizer>>()->gestures().size(), size_t(5));
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDesktopSwipe)

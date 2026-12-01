@@ -777,8 +777,48 @@ struct convert<std::shared_ptr<libgestures::GestureRecognizer>>
         }
 
         gestureRecognizer = std::make_unique<libgestures::GestureRecognizer>();
+        struct SwipeBinding {
+            uint8_t minimumFingers;
+            uint8_t maximumFingers;
+            unsigned directions;
+            bool desktop;
+            Mark mark;
+        };
+        const auto directionMask = [](libgestures::SwipeDirection direction) -> unsigned {
+            using libgestures::SwipeDirection;
+            switch (direction) {
+            case SwipeDirection::Left: return 1;
+            case SwipeDirection::Right: return 2;
+            case SwipeDirection::Up: return 4;
+            case SwipeDirection::Down: return 8;
+            case SwipeDirection::LeftRight: return 3;
+            case SwipeDirection::UpDown: return 12;
+            case SwipeDirection::Any: return 15;
+            }
+            return 0;
+        };
+        std::vector<SwipeBinding> swipeBindings;
         for (const auto gestureNode : gesturesNode) {
-            gestureRecognizer->registerGesture(gestureNode.as<std::shared_ptr<libgestures::Gesture>>());
+            auto gesture = gestureNode.as<std::shared_ptr<libgestures::Gesture>>();
+            if (const auto swipe = std::dynamic_pointer_cast<libgestures::SwipeGesture>(gesture)) {
+                bool desktop = false;
+                for (const auto &action : gestureNode["actions"])
+                    desktop = desktop || action["desktop_swipe"].IsDefined();
+                const SwipeBinding binding{swipe->fingers(), swipe->maximumFingers(), directionMask(swipe->direction()), desktop, gestureNode.Mark()};
+                for (const auto &previous : swipeBindings) {
+                    // Conditions and speed are deliberately not assumed exclusive.
+                    // Multiple active bindings can otherwise dispatch two operations
+                    // from one physical swipe, including restore followed by Overview.
+                    if ((binding.desktop || previous.desktop)
+                        && binding.minimumFingers <= previous.maximumFingers && previous.minimumFingers <= binding.maximumFingers
+                        && (binding.directions & previous.directions)) {
+                        throw Exception(gestureNode.Mark(), "desktop_swipe conflicts with swipe binding at line "
+                            + std::to_string(previous.mark.line + 1) + "; use one binding for overlapping fingers and directions");
+                    }
+                }
+                swipeBindings.push_back(binding);
+            }
+            gestureRecognizer->registerGesture(gesture);
         }
 
         gestureRecognizer->setDeltaMultiplier(node["delta_multiplier"].as<qreal>(gestureRecognizer->m_deltaMultiplier));
