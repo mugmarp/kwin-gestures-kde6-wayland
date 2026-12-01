@@ -1,5 +1,6 @@
 set(libgestures_SRCS
     libgestures/libgestures/actions/action.cpp
+    libgestures/libgestures/actions/desktopswipe.cpp
     libgestures/libgestures/actions/command.cpp
     libgestures/libgestures/actions/plasmaglobalshortcut.cpp
     libgestures/libgestures/actions/input.cpp
@@ -10,6 +11,7 @@ set(libgestures_SRCS
     libgestures/libgestures/gestures/swipegesture.cpp
     libgestures/libgestures/condition.cpp
     libgestures/libgestures/input.cpp
+    libgestures/libgestures/desktopcontroller.cpp
     libgestures/libgestures/windowinfoprovider.cpp
 )
 

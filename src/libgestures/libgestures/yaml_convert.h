@@ -1,5 +1,7 @@
 #pragma once
 
+#include "libgestures/actions/desktopswipe.h"
+
 #include "libgestures/actions/command.h"
 #include "libgestures/actions/input.h"
 #include "libgestures/actions/plasmaglobalshortcut.h"
@@ -682,6 +684,12 @@ struct convert<std::shared_ptr<libgestures::Gesture>>
             gesture->addCondition(conditionNode.as<std::shared_ptr<libgestures::Condition>>());
         }
         for (const auto &actionNode : node["actions"]) {
+            if (actionNode["desktop_swipe"].IsDefined()) {
+                if (type != "swipe" || node["direction"].as<QString>() != actionNode["desktop_swipe"].as<QString>())
+                    throw Exception(actionNode.Mark(), "desktop_swipe requires a swipe with the same direction");
+                if (node["actions"].size() != 1)
+                    throw Exception(actionNode.Mark(), "desktop_swipe must be the only action of its gesture");
+            }
             gesture->addAction(actionNode.as<std::shared_ptr<libgestures::GestureAction>>());
         }
 
@@ -694,7 +702,13 @@ struct convert<std::shared_ptr<libgestures::GestureAction>>
 {
     static bool decode(const Node &node, std::shared_ptr<libgestures::GestureAction> &action)
     {
-        if (node["command"].IsDefined()) {
+        if (node["desktop_swipe"].IsDefined()) {
+            const auto direction = node["desktop_swipe"].as<QString>();
+            if (direction != "up" && direction != "down")
+                throw Exception(node.Mark(), "desktop_swipe must be up or down");
+            action = std::make_shared<libgestures::DesktopSwipeGestureAction>(
+                direction == "up" ? libgestures::SwipeDirection::Up : libgestures::SwipeDirection::Down);
+        } else if (node["command"].IsDefined()) {
             auto commandAction = new libgestures::CommandGestureAction();
             commandAction->setCommand(node["command"].as<QString>());
             action.reset(commandAction);
@@ -733,6 +747,9 @@ struct convert<std::shared_ptr<libgestures::GestureAction>>
             }
         }
         const auto on = node["on"].as<libgestures::On>(libgestures::On::End);
+        if (node["desktop_swipe"].IsDefined()
+            && (on != libgestures::On::End || node["interval"].as<qreal>(0) != 0))
+            throw Exception(node.Mark(), "desktop_swipe requires on: end and no repeat interval");
         if (on == libgestures::On::Begin && (threshold.min != 0 || threshold.max != 0)) {
             throw Exception(node.Mark(), "Begin actions can't have thresholds");
         }

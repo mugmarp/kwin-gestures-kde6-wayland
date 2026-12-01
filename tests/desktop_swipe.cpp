@@ -1,0 +1,175 @@
+#include "libgestures/desktopcontroller.h"
+#include "libgestures/yaml_convert.h"
+#include <QtTest>
+
+using namespace libgestures;
+
+class FakeDesktop : public DesktopController
+{
+public:
+    DesktopState current = DesktopState::Workspace;
+    std::vector<DesktopOperation> operations;
+    DesktopState state() const override { return current; }
+
+protected:
+    void perform(DesktopOperation operation) override
+    {
+        operations.push_back(operation);
+        switch (operation) {
+        case DesktopOperation::ShowDesktop: current = DesktopState::ShowingDesktop; break;
+        case DesktopOperation::RestoreWindows: current = DesktopState::Workspace; break;
+        case DesktopOperation::OpenOverview: current = DesktopState::Overview; break;
+        case DesktopOperation::CloseOverview: current = DesktopState::Workspace; break;
+        case DesktopOperation::None: QFAIL("A no-op must not be dispatched");
+        }
+    }
+};
+
+class TestDesktopSwipe : public QObject
+{
+    Q_OBJECT
+    FakeDesktop *desktop = nullptr;
+
+    static std::shared_ptr<GestureRecognizer> recognizer()
+    {
+        return YAML::Load(R"(
+gestures:
+  - type: swipe
+    fingers: 3
+    direction: up
+    threshold: 20
+    actions: [ { desktop_swipe: up } ]
+  - type: swipe
+    fingers: 3
+    direction: down
+    threshold: 20
+    actions: [ { desktop_swipe: down } ]
+)").as<std::shared_ptr<GestureRecognizer>>();
+    }
+
+    static void swipe(const std::shared_ptr<GestureRecognizer> &recognizer, qreal y, bool cancel = false, uint8_t fingers = 3)
+    {
+        recognizer->swipeGestureBegin(fingers);
+        bool premature = false;
+        recognizer->swipeGestureUpdate(QPointF(0, y), premature);
+        QVERIFY(!premature);
+        if (cancel)
+            recognizer->swipeGestureCancel();
+        else
+            recognizer->swipeGestureEnd();
+    }
+
+private Q_SLOTS:
+    void init()
+    {
+        desktop = new FakeDesktop;
+        DesktopController::setImplementation(desktop);
+    }
+    void cleanup() { DesktopController::setImplementation(new DesktopController); }
+
+    void windowsSequenceSelectsExactlyOneOperationPerSwipe()
+    {
+        auto r = recognizer();
+        swipe(r, 40); // Show desktop.
+        QCOMPARE(desktop->current, DesktopState::ShowingDesktop);
+        swipe(r, -40); // Restore only, not Overview as well.
+        QCOMPARE(desktop->current, DesktopState::Workspace);
+        swipe(r, -40);
+        QCOMPARE(desktop->current, DesktopState::Overview);
+        swipe(r, 40); // Exit Overview only, not Show Desktop as well.
+        QCOMPARE(desktop->current, DesktopState::Workspace);
+        QCOMPARE(desktop->operations, (std::vector<DesktopOperation>{ DesktopOperation::ShowDesktop,
+            DesktopOperation::RestoreWindows, DesktopOperation::OpenOverview, DesktopOperation::CloseOverview }));
+    }
+
+    void externalChangesAndConfigReloadDoNotDependOnHistory()
+    {
+        auto r = recognizer();
+        desktop->current = DesktopState::ShowingDesktop; // Keyboard/panel action, no previous swipe.
+        swipe(r, -40);
+        QCOMPARE(desktop->operations.back(), DesktopOperation::RestoreWindows);
+        desktop->current = DesktopState::Overview;
+        r = recognizer(); // Reload loses recognizer memory; compositor state survives.
+        swipe(r, 40);
+        QCOMPARE(desktop->operations.back(), DesktopOperation::CloseOverview);
+    }
+
+    void stateIsReadWhenTheGestureFinishes()
+    {
+        auto r = recognizer();
+        r->swipeGestureBegin(3);
+        bool premature = false;
+        r->swipeGestureUpdate(QPointF(0, -40), premature);
+        QVERIFY(desktop->operations.empty());
+        desktop->current = DesktopState::ShowingDesktop;
+        r->swipeGestureEnd();
+        QCOMPARE(desktop->operations, std::vector<DesktopOperation>{ DesktopOperation::RestoreWindows });
+    }
+
+    void cancelledShortAndDifferentFingerSwipesDoNothing()
+    {
+        auto r = recognizer();
+        swipe(r, 40, true);
+        swipe(r, 5);
+        swipe(r, 40, false, 4);
+        QVERIFY(desktop->operations.empty());
+        QCOMPARE(desktop->current, DesktopState::Workspace);
+    }
+
+    void guardedStatesDoNotChange()
+    {
+        auto r = recognizer();
+        for (const auto state : { DesktopState::Grid, DesktopState::Transition, DesktopState::OtherEffect,
+                                 DesktopState::Locked, DesktopState::Unavailable }) {
+            desktop->current = state;
+            swipe(r, -40);
+            swipe(r, 40);
+            QCOMPARE(desktop->current, state);
+        }
+        QVERIFY(desktop->operations.empty());
+    }
+
+    void repeatedRequestsDoNotToggle()
+    {
+        auto r = recognizer();
+        swipe(r, -40);
+        swipe(r, -40);
+        QCOMPARE(desktop->operations.size(), size_t(1));
+        desktop->current = DesktopState::Workspace;
+        swipe(r, 40);
+        swipe(r, 40);
+        QCOMPARE(desktop->operations.size(), size_t(2));
+        QCOMPARE(desktop->current, DesktopState::ShowingDesktop);
+    }
+
+    void invalidConfigurationIsRejected_data()
+    {
+        QTest::addColumn<QString>("yaml");
+        QTest::newRow("horizontal") << "desktop_swipe: left";
+        QTest::newRow("begin") << "desktop_swipe: up\non: begin";
+        QTest::newRow("update") << "desktop_swipe: up\non: update";
+        QTest::newRow("cancel") << "desktop_swipe: down\non: cancel";
+        QTest::newRow("repeat") << "desktop_swipe: down\ninterval: 10";
+    }
+    void invalidConfigurationIsRejected()
+    {
+        QFETCH(QString, yaml);
+        QVERIFY_EXCEPTION_THROWN(YAML::Load(yaml.toStdString()).as<std::shared_ptr<GestureAction>>(), YAML::Exception);
+    }
+
+    void incompatibleGestureIsRejected_data()
+    {
+        QTest::addColumn<QString>("yaml");
+        QTest::newRow("hold") << "type: hold\nfingers: 3\nactions: [{ desktop_swipe: up }]";
+        QTest::newRow("opposite direction") << "type: swipe\nfingers: 3\ndirection: down\nactions: [{ desktop_swipe: up }]";
+        QTest::newRow("multiple actions") << "type: swipe\nfingers: 3\ndirection: up\nactions: [{ desktop_swipe: up }, { command: true }]";
+    }
+    void incompatibleGestureIsRejected()
+    {
+        QFETCH(QString, yaml);
+        QVERIFY_EXCEPTION_THROWN(YAML::Load(yaml.toStdString()).as<std::shared_ptr<Gesture>>(), YAML::Exception);
+    }
+};
+
+QTEST_GUILESS_MAIN(TestDesktopSwipe)
+#include "desktop_swipe.moc"
