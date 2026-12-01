@@ -1,38 +1,29 @@
-# KWin Gestures — KWin 6.3+ Compatible Fork
+# KWin Gestures fork
 
 Windows-style vertical swipes are being developed as an opt-in native action.
 See the [phased swipe plan](docs/windows11-swipe-plan.md) and
 [candidate swipe bindings](examples/kwingestures-windows11-swipes.yml).
 This work does not change tapping, hold, pinch, or your live configuration.
 
-Fork of [gbytedev/kwin-gestures](https://github.com/gbytedev/kwin-gestures) with patches for KWin 6.3+ (Plasma 6.1+) API compatibility.
+Fork of [gbytedev/kwin-gestures](https://github.com/gbytedev/kwin-gestures) with KWin input API compatibility patches.
 
-## 🎯 Problem Solved
+## KWin compatibility
 
-**Upstream kwin-gestures 0.4.0 fails to build on KWin ≥ 6.3 (Plasma 6.1+)** due to API changes in `KWin::InputEventFilter` gesture handling methods.
+KWin 6.3 changed keyboard/button enums and the virtual-device interface.
+Gesture callbacks changed separately in KWin 6.5. The fork selects these APIs
+independently; KWin 6.3 and 6.4 still need the older gesture callbacks.
 
 | KWin Version | Gesture Method Signatures |
 |--------------|---------------------------|
-| **≤ 6.2** (legacy) | `bool holdGestureBegin(int fingerCount, std::chrono::microseconds time)` |
-| **≥ 6.3** (current) | `bool holdGestureBegin(PointerHoldGestureBeginEvent *event)` |
+| **6.3–6.4** | `bool swipeGestureBegin(int fingerCount, std::chrono::microseconds time)` |
+| **6.5 onward** | `bool swipeGestureBegin(PointerSwipeGestureBeginEvent *event)` |
 
-The upstream code uses legacy signatures, causing **override errors** and **incomplete type errors** when building against KWin 6.3+ headers.
+Build checks cover KWin 6.3.4 and 6.4.5 headers/libraries with the current host's
+dependencies, plus the installed KWin 6.6.7 native build and isolated compositor.
+The older builds are not runtime checks of older desktops. No blanket
+distribution or future-version compatibility is claimed.
 
-### ✅ Fixed Distributions
-- **Kubuntu 26.04** (KWin 6.6.6)
-- **Fedora 41+** (KWin 6.2+)
-- **Arch Linux** (rolling, KWin 6.3+)
-- **openSUSE Tumbleweed** (KWin 6.3+)
-
-## 🔧 Changes (Summary)
-
-| File | Change |
-|------|--------|
-| `src/kwin/inputfilter.h` | Conditional overloads for 12 gesture methods using `KWIN_6_3_OR_GREATER` |
-| `src/kwin/inputfilter.cpp` | Dual API implementation, event struct field mapping, member function pointers for `processSpies/processFilters` |
-| `src/kwin/CMakeLists.txt` | Unchanged — upstream already detects KWin version |
-
-→ **[Full technical details](docs/technical-changes.md)** (event struct mapping, code diffs, hold gesture synthesis, screen lock handling)
+See [API boundaries and reproducible checks](docs/technical-changes.md).
 
 ## 📦 Build Instructions (Kubuntu 26.04)
 
@@ -61,7 +52,7 @@ sudo make install
 
 | Limitation | Status | Notes |
 |------------|--------|-------|
-| **Hold gesture `holdGestureUpdate`** | ⚠️ Partial | KWin 6.3+ has no event — synthesized via 1ms timer |
+| **Hold gesture `holdGestureUpdate`** | ⚠️ Partial | Internal updates are synthesized via the existing 1ms timer |
 | **Screen lock handling** | ✅ Fixed | Guarded for older KWin |
 | **X11 support** | ❌ Not supported | Upstream — Wayland only |
 | **3/4-finger pinch on 2-finger touchpads** | ⚠️ Hardware limit | libinput interprets as swipe; move 2 fingers opposite |
@@ -70,7 +61,7 @@ sudo make install
 
 | Branch | Base | Status |
 |--------|------|--------|
-| `main` | `gbytedev/kwin-gestures@main` | ✅ Patched for KWin 6.3+ |
+| `codex/windows11-stateful-swipes` | Local `23bf63a` | Candidate swipe work and compatibility checks; unmerged |
 | `upstream/main` | — | Tracks upstream for rebasing |
 
 ```bash

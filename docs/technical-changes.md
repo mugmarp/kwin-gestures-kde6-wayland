@@ -1,154 +1,66 @@
-# Technical Changes — KWin 6.3+ API Compatibility
+# KWin API compatibility
 
-Detailed documentation of patches applied to achieve KWin 6.3+ (Plasma 6.1+) compatibility.
+KWin's input APIs changed in separate releases. Keyboard and virtual-device
+changes in 6.3 must not select the gesture event API introduced in 6.5.
 
-## 📋 Summary
+| API | Version check | Adaptation |
+| --- | --- | --- |
+| Ordered input filters | `KWIN_6_2_OR_GREATER`, from 6.1.90 | Install before the global shortcut filter; older versions use a prepended filter with explicit lock checks. |
+| Keyboard/button enums and virtual-device methods | `KWIN_6_3_OR_GREATER`, from 6.2.90 | Use namespace-level key/button states and the newer `InputDevice` interface. |
+| Gesture event structs and dispatch | `KWIN_6_5_OR_GREATER`, from 6.4.90 | Use `Pointer*Gesture*Event` pointers and member-function dispatch. |
 
-| File | Change Type | Lines Changed |
-|------|-------------|---------------|
-| `src/kwin/inputfilter.h` | Header: conditional overloads for 12 gesture methods | ~25 |
-| `src/kwin/inputfilter.cpp` | Implementation: dual API + event struct mapping | ~200 |
-| `src/kwin/CMakeLists.txt` | Unchanged (upstream already has version detection) | 0 |
+KWin 6.3 and 6.4 still declare gesture callbacks with finger counts, deltas and
+`std::chrono::microseconds` arguments. Their `processSpies` and `processFilters`
+accept a callable taking one spy/filter. Cancellation therefore uses lambdas that
+pass the timestamp by value. KWin 6.5 uses the event pointer instead. The same
+API adaptation is required for hold, swipe and pinch cancellation; it does not
+change recognition rules, timing, configured actions or tapping settings.
 
-## 🔄 API Incompatibility Details
+Headers use the include directory exported by `KWin::kwin`, such as
+`<input_event.h>`, rather than assuming `/usr/include/kwin` is the selected KWin.
+This matters when checking another version in a private staging directory.
 
-### KWin ≤ 6.2 (Legacy)
-```cpp
-bool holdGestureBegin(int fingerCount, std::chrono::microseconds time);
-bool holdGestureUpdate(const qreal &delta);
-bool holdGestureEnd(std::chrono::microseconds time);
-bool holdGestureCancelled(std::chrono::microseconds time);
+The existing hold-update timer is unchanged. It is an internal plugin mechanism,
+not a KWin `holdGestureUpdate` callback. Existing screen-lock/filter ordering is
+also unchanged. These build checks do not establish lockscreen behavior.
 
-bool swipeGestureBegin(int fingerCount, std::chrono::microseconds time);
-bool swipeGestureUpdate(const QPointF &delta, std::chrono::microseconds time);
-bool swipeGestureEnd(std::chrono::microseconds time);
-bool swipeGestureCancelled(std::chrono::microseconds time);
+## Reproducible checks
 
-bool pinchGestureBegin(int fingerCount, std::chrono::microseconds time);
-bool pinchGestureUpdate(qreal scale, qreal angleDelta, const QPointF &delta, std::chrono::microseconds time);
-bool pinchGestureEnd(std::chrono::microseconds time);
-bool pinchGestureCancelled(std::chrono::microseconds time);
+Install the normal build dependencies, including Python 3 and `dpkg-deb`, then run:
+
+```sh
+python3 tests/compatibility/run.py --version 6.3
+python3 tests/compatibility/run.py --version 6.4
 ```
 
-### KWin ≥ 6.3 (Current)
-```cpp
-bool holdGestureBegin(PointerHoldGestureBeginEvent *event);
-void holdGestureUpdate(const qreal &delta);  // Not in KWin API - synthesized
-bool holdGestureEnd(PointerHoldGestureEndEvent *event);
-bool holdGestureCancelled(PointerHoldGestureCancelEvent *event);
+The runner downloads checksum-pinned Ubuntu `kwin-dev` and `libkwin6` packages
+for 6.3.4 and 6.4.5, extracts them under the ignored
+`build-stateful-swipes/compatibility` directory, configures separate native
+builds, builds all targets and runs all six unit suites. It checks compiler
+dependency files for accidental use of the installed KWin headers. Nothing is
+installed, and neither older plugin is loaded into a compositor.
 
-bool swipeGestureBegin(PointerSwipeGestureBeginEvent *event);
-bool swipeGestureUpdate(PointerSwipeGestureUpdateEvent *event);
-bool swipeGestureEnd(PointerSwipeGestureEndEvent *event);
-bool swipeGestureCancelled(PointerSwipeGestureCancelEvent *event);
+Ubuntu's 6.4.5 development package omits `a11ykeyboardmonitor.h`, which its
+`keyboard_input.h` includes. The runner supplements it with the exact upstream
+6.4.5 header, also checksum-pinned, only in that isolated build. Normal builds
+receive no fallback header or packaging workaround.
 
-bool pinchGestureBegin(PointerPinchGestureBeginEvent *event);
-bool pinchGestureUpdate(PointerPinchGestureUpdateEvent *event);
-bool pinchGestureEnd(PointerPinchGestureEndEvent *event);
-bool pinchGestureCancelled(PointerPinchGestureCancelEvent *event);
-```
+These are builds against older KWin headers and libraries using the host's newer
+Qt, KDE Frameworks and compiler. They are not full older-distribution tests or
+runtime compositor tests. KWin 6.5 is source-checked at the API boundary but has
+not received its own package build. Versions below 6.3 have not been validated
+by this phase, and future versions are not implied supported.
 
-## 📁 File-by-File Changes
+The CI matrix runs those two checks alongside the normal Ubuntu 26.04 native
+build. Remote results require a push; local success is not a GitHub CI result.
+For native runtime checks on the installed 6.6.7 version, see the separate
+[isolated-compositor runner](../tests/integration/README.md).
 
-### `src/kwin/inputfilter.h`
+## Primary sources
 
-Added `#ifdef KWIN_6_3_OR_GREATER` block with 12 new method declarations using event struct pointers. Legacy signatures preserved in `#else` block for KWin ≤ 6.2 compatibility.
-
-Key additions:
-- `KWIN_6_3_OR_GREATER` compile definition detection (from `CMakeLists.txt`)
-- All 12 gesture methods overloaded with `KWin::Pointer*Gesture*Event*` parameters
-- Private members unchanged (`m_touchpadGestureRecognizer`, `m_touchpadGestureFingerCount`, `m_touchpadHoldGestureTimer`)
-
-### `src/kwin/inputfilter.cpp`
-
-#### 1. Include Fix
-```cpp
-#include <kwin/input_event.h>  // Required for complete event struct definitions
-```
-
-#### 2. Event Struct Field Mapping
-
-| Event Struct | Fields Used |
-|--------------|-------------|
-| `PointerHoldGestureBeginEvent` | `fingerCount`, `time` |
-| `PointerHoldGestureEndEvent` | `time` |
-| `PointerHoldGestureCancelEvent` | `time` |
-| `PointerSwipeGestureBeginEvent` | `fingerCount`, `time` |
-| `PointerSwipeGestureUpdateEvent` | `delta`, `time` |
-| `PointerSwipeGestureEndEvent` | `time` |
-| `PointerSwipeGestureCancelEvent` | `time` |
-| `PointerPinchGestureBeginEvent` | `fingerCount`, `time` |
-| `PointerPinchGestureUpdateEvent` | `scale`, `angleDelta`, `delta`, `time` |
-| `PointerPinchGestureEndEvent` | `time` |
-| `PointerPinchGestureCancelEvent` | `time` |
-
-#### 3. `processSpies`/`processFilters` Fix
-
-**Old (lambda - broken on KWin 6.3+):**
-```cpp
-KWin::input()->processSpies([&time](auto &&spy) {
-    spy->holdGestureCancelled(time);
-});
-KWin::input()->processFilters([&time](auto &&filter) {
-    return filter->holdGestureCancelled(time);
-});
-```
-
-**New (member function pointer - works on all versions):**
-```cpp
-KWin::PointerHoldGestureCancelEvent cancelEvent{event->time};
-KWin::input()->processSpies(&KWin::InputEventSpy::holdGestureCancelled, &cancelEvent);
-KWin::input()->processFilters(&KWin::InputEventFilter::holdGestureCancelled, &cancelEvent);
-```
-
-Applied to all three gesture end handlers (hold, swipe, pinch).
-
-#### 4. Hold Gesture Update Synthesis
-
-KWin 6.3+ has **no `holdGestureUpdate` event**. Implemented via timer:
-```cpp
-// Constructor
-connect(&m_touchpadHoldGestureTimer, &QTimer::timeout, this, [this]() {
-    holdGestureUpdate(1);
-});
-
-// holdGestureBegin starts timer
-m_touchpadHoldGestureTimer.start(1);
-
-// holdGestureUpdate calls recognizer, synthesizes end event if ended prematurely
-void holdGestureUpdate(const qreal &delta) {
-    auto endedPrematurely = false;
-    m_touchpadGestureRecognizer->holdGestureUpdate(delta, endedPrematurely);
-    if (!endedPrematurely) return;
-    KWin::PointerHoldGestureEndEvent endEvent{std::chrono::microseconds(0)};
-    holdGestureEnd(&endEvent);
-}
-```
-
-#### 5. Screen Lock Handling
-
-Guarded with `#ifndef KWIN_6_2_OR_GREATER` for older KWin:
-```cpp
-#ifndef KWIN_6_2_OR_GREATER
-if (KWin::waylandServer()->isScreenLocked())
-    return false;  // or return; for void methods
-#endif
-```
-
-## 🏗️ Build System
-
-`src/kwin/CMakeLists.txt` (upstream, unchanged):
-```cmake
-if(${KWin_VERSION} VERSION_GREATER_EQUAL 6.1.90)
-    add_compile_definitions(KWIN_6_2_OR_GREATER)
-endif()
-if(${KWin_VERSION} VERSION_GREATER_EQUAL 6.2.90)
-    add_compile_definitions(KWIN_6_3_OR_GREATER)
-endif()
-```
-
-## 🔗 Related
-
-- [README.md](../README.md) — Quick start, install, enable
-- [Upstream kwin-gestures](https://github.com/gbytedev/kwin-gestures)
-- [KWin Input API](https://invent.kde.org/plasma/kwin/-/blob/master/src/input.h)
+- [KWin 6.3.4 input callbacks and callable dispatch](https://github.com/KDE/kwin/blob/v6.3.4/src/input.h)
+- [KWin 6.4.5 input callbacks and callable dispatch](https://github.com/KDE/kwin/blob/v6.4.5/src/input.h)
+- [KWin 6.5 beta gesture event callbacks](https://github.com/KDE/kwin/blob/v6.4.90/src/input.h)
+- [KWin 6.2.5 virtual input device](https://github.com/KDE/kwin/blob/v6.2.5/src/core/inputdevice.h)
+- [KWin 6.3.0 virtual input device](https://github.com/KDE/kwin/blob/v6.3.0/src/core/inputdevice.h)
+- [KWin 6.4.5 omitted accessibility header](https://github.com/KDE/kwin/blob/v6.4.5/src/a11ykeyboardmonitor.h)

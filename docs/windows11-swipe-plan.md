@@ -67,10 +67,11 @@ forward-only shortcut. Separate gesture behavior from app-switcher visual style.
 
 ## Phase 4: compatibility and release
 
-Build the KWin adapter in CI against supported KWin versions. Correct the existing
-6.3/6.5 event-API boundary with version-specific builds, rather than untested claims.
-The stale legacy tests have now been updated and a native build job has been added;
-remote execution and a version matrix remain outstanding. Ship a reviewable config
+Build the KWin adapter in CI against supported KWin versions. The 6.3/6.5
+event-API boundary is now corrected and checked with separate 6.3.4, 6.4.5 and
+6.6.7 builds; see the compatibility results below. Remote CI execution, a dedicated
+6.5 package build and runtime checks on older versions remain outstanding.
+Ship a reviewable config
 migration that replaces conflicting vertical bindings and leaves all other input
 behavior alone. Installation/live configuration is a separate step.
 
@@ -190,3 +191,36 @@ Continuous animation, directional app switching, four-finger vertical parity,
 physical-device/lockscreen validation, version compatibility and the no-match
 KRunner search issue remain unfinished. These results establish the repaired
 vertical-swipe paths, not complete Windows gesture parity.
+
+## Compatibility results and horizontal investigation (2026-12-01)
+
+Separate the KWin 6.3 keyboard/device API check from the gesture event API check,
+which starts at 6.5 beta (6.4.90). Repair the older cancellation dispatch to use
+callables with timestamps, as required by 6.3/6.4. This adapts existing hold,
+swipe and pinch cancellation calls without changing their behavior or adding
+new input mappings. Use headers from the selected KWin include directory.
+
+The complete native build and all six unit suites pass against staged Ubuntu
+KWin 6.3.4 and 6.4.5 headers and libraries, using the current host's dependencies.
+The installed KWin 6.6.7 native build and six unit suites also pass, and all
+17 isolated-compositor checks pass after the compatibility changes. The pinned
+[compatibility runner](../tests/compatibility/run.py) checks for accidental
+installed-header use. Its 6.4.5 build supplements one missing development-package
+header with the exact upstream source. This is a build check, not compositor
+runtime validation on either older desktop. The CI matrix is added but unpushed.
+See [technical details](technical-changes.md).
+
+Horizontal swipe implementation remains pending. Microsoft's current touchpad
+reference documents app switching with three fingers left/right but does not
+define held selection, release or reversal. No Windows reference device is
+available from the user. Do not invent those semantics or label a shortcut
+approximation as parity.
+
+[KWin 6.6.7 TabBox source](https://github.com/KDE/kwin/blob/v6.6.7/src/tabbox/tabbox.cpp)
+confirms that `navigatingThroughWindows` performs a single step when the
+shortcut's modifier is not depressed. Calling the shortcut does not itself
+establish a gesture-owned persistent switcher. The installed development package
+does not export TabBox headers. The public effects API exposes current selection,
+selection changes and closing, but no matching switcher-opening method. These
+facts rule out assuming that the existing shortcut action already provides the
+required lifecycle. No horizontal binding or synthetic held modifier was added.
