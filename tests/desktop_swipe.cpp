@@ -205,6 +205,61 @@ gestures:
 )");
         QCOMPARE(config.as<std::shared_ptr<GestureRecognizer>>()->gestures().size(), size_t(5));
     }
+
+    void initialJitterDoesNotDiscardVerticalSwipe_data()
+    {
+        QTest::addColumn<QPointF>("prelude");
+        QTest::newRow("zero") << QPointF(0, 0);
+        QTest::newRow("right jitter") << QPointF(.5, 0);
+        QTest::newRow("left jitter") << QPointF(-.5, 0);
+        QTest::newRow("opposite vertical jitter") << QPointF(0, .5);
+        QTest::newRow("diagonal jitter") << QPointF(1, 1);
+    }
+    void initialJitterDoesNotDiscardVerticalSwipe()
+    {
+        QFETCH(QPointF, prelude);
+        auto r = recognizer();
+        r->swipeGestureBegin(3);
+        bool ended = false;
+        QVERIFY(r->swipeGestureUpdate(prelude, ended));
+        QVERIFY(desktop->operations.empty());
+        r->swipeGestureUpdate(QPointF(0, -40), ended);
+        r->swipeGestureEnd();
+        QCOMPARE(desktop->operations, std::vector<DesktopOperation>{DesktopOperation::OpenOverview});
+    }
+
+    void smallUpdatesAccumulateAndCancellationResetsCandidates()
+    {
+        auto r = recognizer();
+        bool ended = false;
+        r->swipeGestureBegin(3);
+        for (int i = 0; i < 20; ++i)
+            r->swipeGestureUpdate(QPointF(0, -1), ended);
+        QVERIFY(desktop->operations.empty());
+        r->swipeGestureEnd();
+        QCOMPARE(desktop->operations.size(), size_t(1));
+        desktop->current = DesktopState::Workspace;
+        r->swipeGestureBegin(3);
+        r->swipeGestureUpdate(QPointF(.5, 0), ended);
+        r->swipeGestureCancel();
+        r->swipeGestureBegin(3);
+        r->swipeGestureUpdate(QPointF(0, 40), ended);
+        r->swipeGestureEnd();
+        QCOMPARE(desktop->operations.back(), DesktopOperation::ShowDesktop);
+    }
+
+    void jitterAloneNeverStartsDesktopAction()
+    {
+        auto r = recognizer();
+        bool ended = false;
+        r->swipeGestureBegin(3);
+        for (int i = 0; i < 30; ++i) {
+            r->swipeGestureUpdate(QPointF(.5, -.5), ended);
+            r->swipeGestureUpdate(QPointF(-.5, .5), ended);
+        }
+        r->swipeGestureEnd();
+        QVERIFY(desktop->operations.empty());
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDesktopSwipe)

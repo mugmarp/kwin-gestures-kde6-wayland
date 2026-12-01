@@ -121,17 +121,22 @@ bool GestureRecognizer::swipeGestureUpdate(const QPointF &delta, bool &endedPrem
     Axis swipeAxis;
 
     // Pick an axis for gestures so horizontal ones don't change to vertical ones without lifting fingers
+    auto gestureDelta = delta;
     if (m_currentSwipeAxis == Axis::None) {
+        // Do not discard candidates based on the provisional direction of a
+        // sub-threshold update (including zero movement or sideways finger jitter).
+        if (std::abs(m_currentSwipeDelta.x()) < 5 && std::abs(m_currentSwipeDelta.y()) < 5)
+            return !m_activeSwipeGestures.empty();
+
         if (std::abs(m_currentSwipeDelta.x()) >= std::abs(m_currentSwipeDelta.y()))
             swipeAxis = Axis::Horizontal;
         else
             swipeAxis = Axis::Vertical;
 
-        if (std::abs(m_currentSwipeDelta.x()) >= 5 || std::abs(m_currentSwipeDelta.y()) >= 5) {
-            // only lock in a direction if the delta is big enough
-            // to prevent accidentally choosing the wrong direction
-            m_currentSwipeAxis = swipeAxis;
-        }
+        m_currentSwipeAxis = swipeAxis;
+        // Deliver the buffered movement once, so recognition does not lose the
+        // first few units simply because they arrived as several small updates.
+        gestureDelta = m_currentSwipeDelta;
     } else
         swipeAxis = m_currentSwipeAxis;
 
@@ -161,7 +166,7 @@ bool GestureRecognizer::swipeGestureUpdate(const QPointF &delta, bool &endedPrem
             continue;
         }
 
-        Q_EMIT gesture->updated(swipeAxis == Axis::Vertical ? delta.y() : delta.x(), delta * m_deltaMultiplier, endedPrematurely);
+        Q_EMIT gesture->updated(swipeAxis == Axis::Vertical ? gestureDelta.y() : gestureDelta.x(), gestureDelta * m_deltaMultiplier, endedPrematurely);
         if (endedPrematurely)
             return true;
 

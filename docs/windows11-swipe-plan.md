@@ -94,6 +94,11 @@ overlap a `desktop_swipe` binding, including `any` and `up_down` aliases. Condit
 and speed are not treated as proof of exclusion. Consolidate these entries instead
 of relying on their order; legacy bindings without `desktop_swipe` keep their
 existing overlap behavior. Rejected reloads retain the last valid configuration.
+Swipe recognition now waits for five units of net movement before selecting an
+axis, discarding directional candidates, or emitting updates. It delivers buffered
+movement once when the axis settles. This prevents tiny sideways/zero/opposite
+initial updates from disabling a later vertical swipe, at the cost of that initial
+deadband for custom swipe updates. Hold and pinch recognition are unchanged.
 
 ## Phase 1 validation
 
