@@ -1,0 +1,19 @@
+# Candidate vertical swipe bindings. Merge these two entries into your existing
+# touchpad.gestures list, replacing the old three-finger UP/DOWN entries.
+# Do not add them alongside the old bindings: both actions could run.
+# This file is not a full replacement for your configuration.
+touchpad:
+  gestures:
+    - type: swipe
+      fingers: 3
+      direction: up
+      threshold: 20
+      actions:
+        - desktop_swipe: up
+
+    - type: swipe
+      fingers: 3
+      direction: down
+      threshold: 20
+      actions:
+        - desktop_swipe: down

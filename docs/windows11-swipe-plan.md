@@ -1,0 +1,146 @@
+# Windows 11 swipe implementation
+
+Scope: touchpad swipes only. Do not change tapping, hold, pinch, device settings,
+the installed plugin, or the user's live configuration in this implementation phase.
+Baseline: local commit `23bf63a` (KWin/kwin-dev 6.6.7).
+Implementation branch: `codex/windows11-stateful-swipes`. Work is kept separate
+from `main` and `fix/stateful-gestures-comprehensive`; no merge or push is part
+of this implementation.
+
+## Phase 1: completed vertical swipes
+
+Add an opt-in native action, `desktop_swipe: up` or `desktop_swipe: down`.
+It runs on gesture end, after the configured distance threshold, and selects one
+operation using actual compositor state. No swipe history or cached desktop flag.
+
+| Current state | UP | DOWN |
+| --- | --- | --- |
+| Workspace | Open Overview | Enable Show Desktop |
+| Show Desktop | Restore windows | No-op |
+| Overview | No-op | Close Overview |
+| Grid, transition, other fullscreen effect, locked or unavailable | No-op | No-op |
+
+The four non-no-op transitions follow the Windows 11 manual below. Repeated same
+direction no-ops are a conservative implementation policy pending Windows reference
+testing, not a claim of verified Windows behavior. Grid has no direct Windows
+equivalent and is deliberately guarded in this phase.
+
+Use `Workspace::showingDesktop()` and `setShowingDesktop(bool)`, preserving windows
+that were already minimized. Obtain Overview with `effects->findEffect("overview")`;
+use its Qt properties to distinguish Overview, Grid, and gesture transitions, and
+its `activate`/`deactivate` slots for explicit actions. Defer execution until outside
+input dispatch; re-read state there. Pending requests must be cancelled when the
+controller is destroyed. Missing Overview must fail without toggling unrelated effects.
+
+Acceptance: down/up restores only; up/down closes Overview only; keyboard/panel
+state changes and config reload are respected; short/cancelled swipes do nothing;
+each accepted swipe dispatches at most one native operation. Unit tests use a fake
+compositor through the real YAML parser and gesture recognizer. Compile the real
+KWin adapter as well. Live validation is separate from mocked tests.
+
+## Phase 2: compositor integration and motion
+
+Status: isolated-compositor integration implemented and exercised. See the
+[runner instructions](../tests/integration/README.md) and results below. Continuous
+motion, physical-device checks, and Windows reference checks remain outstanding.
+
+Validate the candidate build in a controlled session before installing. Cover
+Overview opened by keyboard, Show Desktop opened externally, pre-minimized windows,
+search text, missing Overview, rapid swipes, effect shutdown, and locking. Native
+KWin Overview state switches before its visual animation completes, so exact
+animation-busy detection needs further validation; property checks do not establish
+that all visual animations have settled.
+
+Audit interaction with the native gesture recognizer: unclaimed four-finger swipes
+must retain built-in behavior, claimed three-finger swipes must cancel built-in
+desktop switching. Evaluate continuous progress/reversal separately; phase 1 only
+implements completed-swipe outcomes. Do not relabel shortcut-based animation as
+finger-tracked animation. Verify Windows repeated/rapid gesture semantics against
+a real Windows reference before claiming full parity.
+
+## Phase 3: horizontal swipes
+
+Implement directional three-finger app switching after verifying Windows selection,
+hold/release and reversal behavior. Preserve native four-finger desktop navigation
+where it matches the reference. Do not map both horizontal directions to the same
+forward-only shortcut. Separate gesture behavior from app-switcher visual style.
+
+## Phase 4: compatibility and release
+
+Build the KWin adapter in CI against supported KWin versions. Correct the existing
+6.3/6.5 event-API boundary with version-specific builds, rather than untested claims.
+Existing legacy tests need auditing because some still call removed APIs. Ship a
+reviewable config migration that replaces conflicting vertical bindings and leaves
+all other input behavior alone. Installation/live configuration is a separate step.
+
+## Evidence
+
+- [Microsoft touchpad defaults](https://support.microsoft.com/en-us/windows/hardware/input-devices/touch-gestures-for-windows)
+- [Acer Windows 11 manual, printed page 21](https://global-download.acer.com/GDFiles/Document/User%20Manual%20W11/User%20Manual%20W11_Acer_1.0_A_A.pdf?BC=ACER&LC=en&OS=ALL&SC=EMEA_27&Step1=ULTRA-THIN&Step2=SWIFT&Step3=SF114-34&acerid=637691112630418014): UP opens Task View; DOWN exits Task View; DOWN shows desktop; UP restores windows.
+- [KWin 6.6.7 Overview slots and properties](https://github.com/KDE/kwin/blob/v6.6.7/src/plugins/overview/overvieweffect.h)
+- [KWin Overview state transitions](https://github.com/KDE/kwin/blob/v6.6.7/src/plugins/overview/overvieweffect.cpp)
+- [Native virtual desktop swipes](https://github.com/KDE/kwin/blob/v6.6.7/src/virtualdesktops.cpp#L827)
+- [Show Desktop implementation](https://github.com/KDE/kwin/blob/v6.6.7/src/workspace.cpp#L1703)
+
+## Candidate configuration
+
+See `examples/kwingestures-windows11-swipes.yml`. Replace the old three-finger
+vertical bindings; do not append these to conflicting existing entries. Distance
+20 is a starting value in recognizer delta units, not a measured Windows threshold.
+`desktop_swipe` only accepts `up`/`down`, `on: end`, and no repeat interval.
+It must be the only action in a swipe gesture with the same direction.
+
+## Phase 1 validation
+
+The native plugin and `testDesktopSwipe` build against the installed KWin 6.6.7
+and Qt 6.10.2. The new QtTest suite reports 16 passes (including setup/cleanup),
+covering the real YAML-to-recognizer path with a fake desktop controller. These
+are not live-compositor or Windows-reference results. No plugin was installed or
+loaded and the user's configuration was not changed. The legacy test suite has
+not been validated by this phase.
+
+```sh
+cmake -S . -B build-stateful-swipes -DBUILD_TESTS=ON -DBUILD_KWIN_EFFECT=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build-stateful-swipes --target testDesktopSwipe kwin_gestures -j 3
+ctest --test-dir build-stateful-swipes -R '^desktop_swipe$' --output-on-failure
+```
+
+## Phase 2 integration results (2026-12-01)
+
+The opt-in driver sends synthetic swipe events through the real input spies and
+filters in a virtual KWin 6.6.7 instance. A private D-Bus session and separate XDG
+directories isolate it from the user's compositor. The runner verifies the staged
+candidate binary in the compositor's process mappings. Neither the candidate nor
+the driver is installed; the normal configuration is unchanged.
+
+The candidate passed 14 integration checks:
+
+- DOWN shows desktop without changing the virtual desktop; UP restores only.
+- A window minimized before Show Desktop stays minimized after restoration.
+- UP opens real Overview; DOWN closes it with nonempty, matching window-search
+  text and does not also show the desktop.
+- Externally set Show Desktop survives config reload and is respected by UP.
+- Externally opened Overview closes on DOWN.
+- Cancelled and below-threshold swipes do nothing.
+- A queued action uses compositor state changed after input dispatch.
+- Three-finger swipes leave Grid View alone; native four-finger Grid View works.
+- Unloading the candidate cancels its queued action; reloading succeeds.
+- Unclaimed native four-finger horizontal desktop navigation still works.
+- Missing Overview fails without toggling unrelated effects.
+- Unready Overview QML does not leave the effect falsely marked active.
+
+The readiness check exposed a startup edge case: Overview updates its toggle
+state before constructing views, and activation while its asynchronous QML is not
+ready can leave state active without visible views. The native controller now
+checks the QML delegate before activation; a failed-delegate integration test
+exercises that guard.
+
+A separate baseline run opens and closes stock Overview without the candidate.
+The isolated environment must keep activities enabled. A no-match search that
+launched KRunner services aborted inside Qt's cross-thread QML handling; that path
+remains unvalidated and is not included in the passing search check. Physical
+touchpad/libinput behavior, lockscreen integration, visual animation timing and
+continuous reversal still need validation. No claim of complete Windows parity.
+
+Reproduce using `tests/integration/README.md`. The original 16-pass unit suite was
+also rerun successfully. The legacy tests are still outside this validation.

@@ -1,5 +1,10 @@
 # KWin Gestures — KWin 6.3+ Compatible Fork
 
+Windows-style vertical swipes are being developed as an opt-in native action.
+See the [phased swipe plan](docs/windows11-swipe-plan.md) and
+[candidate swipe bindings](examples/kwingestures-windows11-swipes.yml).
+This work does not change tapping, hold, pinch, or your live configuration.
+
 Fork of [gbytedev/kwin-gestures](https://github.com/gbytedev/kwin-gestures) with patches for KWin 6.3+ (Plasma 6.1+) API compatibility.
 
 ## 🎯 Problem Solved
