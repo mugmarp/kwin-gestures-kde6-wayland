@@ -4,6 +4,12 @@
 namespace libgestures
 {
 
+class TestableAction : public GestureAction
+{
+public:
+    TestableAction() = default;
+};
+
 void TestGestureRecognizer::init()
 {
     m_gestureRecognizer = std::make_shared<GestureRecognizer>();
@@ -80,16 +86,15 @@ void TestGestureRecognizer::gestureEnd_activeGesture_gestureEndedSignalEmittedAn
 void TestGestureRecognizer::holdGestureUpdate_twoActiveGesturesAndOneEndsPrematurely_endedPrematurelySetToTrueAndOnlyOneGestureUpdatedAndReturnsTrue()
 {
     const auto gesture1 = std::make_shared<HoldGesture>();
-    gesture1->setThreshold(1);
+    gesture1->setThresholds(1, 0);
     gesture1->setFingers(2, 2);
-    gesture1->setTriggerWhenThresholdReached(true);
-    const auto action = std::make_shared<GestureAction>();
+    const auto action = std::make_shared<TestableAction>();
     action->setBlockOtherActions(true);
+    action->setOn(On::Begin);
     gesture1->addAction(action);
     const auto gesture2 = std::make_shared<HoldGesture>();
-    gesture2->setThreshold(1);
+    gesture2->setThresholds(1, 0);
     gesture2->setFingers(2, 2);
-    gesture2->setTriggerWhenThresholdReached(true);
 
     gestureUpdate_twoActiveGesturesAndOneEndsPrematurely_endedPrematurelySetToTrueAndOnlyOneGestureUpdatedAndReturnsTrue(
         gesture1,
@@ -149,17 +154,16 @@ void TestGestureRecognizer::pinchGestureUpdate_twoActiveGesturesAndOneEndsPremat
 {
     const auto gesture1 = std::make_shared<PinchGesture>();
     gesture1->setDirection(PinchDirection::Out);
-    gesture1->setThreshold(0.1);
+    gesture1->setThresholds(0.1, 0);
     gesture1->setFingers(2, 2);
-    gesture1->setTriggerWhenThresholdReached(true);
-    const auto action = std::make_shared<GestureAction>();
+    const auto action = std::make_shared<TestableAction>();
     action->setBlockOtherActions(true);
+    action->setOn(On::Begin);
     gesture1->addAction(action);
     const auto gesture2 = std::make_shared<PinchGesture>();
     gesture2->setDirection(PinchDirection::Out);
-    gesture2->setThreshold(0.1);
+    gesture2->setThresholds(0.1, 0);
     gesture2->setFingers(2, 2);
-    gesture2->setTriggerWhenThresholdReached(true);
 
     gestureUpdate_twoActiveGesturesAndOneEndsPrematurely_endedPrematurelySetToTrueAndOnlyOneGestureUpdatedAndReturnsTrue(
         gesture1,
@@ -196,9 +200,9 @@ void TestGestureRecognizer::swipeGestureUpdate_directions_data()
             else if (expectedDirection == "down")
                 swipeDirection = SwipeDirection::Down;
             else if (expectedDirection == "leftright")
-                swipeDirection = SwipeDirection::Horizontal;
+                swipeDirection = SwipeDirection::LeftRight;
             else if (expectedDirection == "updown")
-                swipeDirection = SwipeDirection::Vertical;
+                swipeDirection = SwipeDirection::UpDown;
             else
                 Q_UNREACHABLE();
 
@@ -215,8 +219,8 @@ void TestGestureRecognizer::swipeGestureUpdate_directions_data()
                 Q_UNREACHABLE();
 
             bool correct = (expectedDirection == direction)
-                || (swipeDirection == SwipeDirection::Horizontal && (direction == "left" || direction == "right"))
-                || (swipeDirection == SwipeDirection::Vertical && (direction == "up" || direction == "down"));
+                || (swipeDirection == SwipeDirection::LeftRight && (direction == "left" || direction == "right"))
+                || (swipeDirection == SwipeDirection::UpDown && (direction == "up" || direction == "down"));
 
             QTest::addRow("%s %s %s", expectedDirection.toStdString().c_str(), direction.toStdString().c_str(), correct ? "correct" : "wrong")
                 << swipeDirection << delta << correct;
@@ -253,17 +257,16 @@ void TestGestureRecognizer::swipeGestureUpdate_twoActiveGesturesAndOneEndsPremat
 {
     const auto gesture1 = std::make_shared<SwipeGesture>();
     gesture1->setDirection(SwipeDirection::Right);
-    gesture1->setThreshold(1);
+    gesture1->setThresholds(1, 0);
     gesture1->setFingers(3, 3);
-    gesture1->setTriggerWhenThresholdReached(true);
-    const auto action = std::make_shared<GestureAction>();
+    const auto action = std::make_shared<TestableAction>();
     action->setBlockOtherActions(true);
+    action->setOn(On::Begin);
     gesture1->addAction(action);
     const auto gesture2 = std::make_shared<SwipeGesture>();
     gesture2->setDirection(SwipeDirection::Right);
-    gesture2->setThreshold(1);
+    gesture2->setThresholds(1, 0);
     gesture2->setFingers(3, 3);
-    gesture2->setTriggerWhenThresholdReached(true);
 
     gestureUpdate_twoActiveGesturesAndOneEndsPrematurely_endedPrematurelySetToTrueAndOnlyOneGestureUpdatedAndReturnsTrue(
         gesture1,
@@ -274,7 +277,7 @@ void TestGestureRecognizer::swipeGestureUpdate_twoActiveGesturesAndOneEndsPremat
         },
         [this](bool &endedPrematurely)
         {
-            m_gestureRecognizer->swipeGestureUpdate(QPointF(1, 0), endedPrematurely);
+            m_gestureRecognizer->swipeGestureUpdate(QPointF(10, 0), endedPrematurely);
             return true;
         }
     );
@@ -324,5 +327,5 @@ void TestGestureRecognizer::gestureUpdate_twoActiveGesturesAndOneEndsPrematurely
 
 }
 
-QTEST_MAIN(libgestures::TestGestureRecognizer)
+QTEST_GUILESS_MAIN(libgestures::TestGestureRecognizer)
 #include "test_gesturerecognizer.moc"

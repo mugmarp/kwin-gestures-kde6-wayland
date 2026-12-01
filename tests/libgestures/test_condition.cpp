@@ -5,22 +5,24 @@ namespace libgestures
 
 void TestCondition::init()
 {
-    m_condition = std::make_shared<Condition>(m_normalWindowProvider);
+    WindowInfoProvider::setImplementation(new MockWindowInfoProvider(m_normalWindow));
+    m_condition = std::make_shared<Condition>();
 }
 
 void TestCondition::isSatisfied_noActiveWindow_returnsFalse()
 {
-    QVERIFY(!Condition(m_noActiveWindowProvider).isSatisfied());
+    WindowInfoProvider::setImplementation(new MockWindowInfoProvider(std::nullopt));
+    QVERIFY(!Condition().isSatisfied());
 }
 
 void TestCondition::isSatisfied_noSubConditions_returnsTrue()
 {
-    QVERIFY(Condition(m_normalWindowProvider).isSatisfied());
+    QVERIFY(Condition().isSatisfied());
 }
 
 void TestCondition::isSatisfied_negatedAndNoSubConditions_returnsTrue()
 {
-    m_condition->setNegate(true);
+    m_condition->setNegateWindowClass(true);
 
     QVERIFY(m_condition->isSatisfied());
 }
@@ -32,7 +34,7 @@ void TestCondition::isWindowClassRegexSubConditionSatisfied_subConditionNotSet_r
 
 void TestCondition::isWindowClassRegexSubConditionSatisfied_negatedAndSubConditionNotSet_returnsTrue()
 {
-    m_condition->setNegate(true);
+    m_condition->setNegateWindowClass(true);
 
     QVERIFY(m_condition->isWindowClassRegexSubConditionSatisfied(m_normalWindow));
 }
@@ -59,9 +61,9 @@ void TestCondition::isWindowClassRegexSubConditionSatisfied()
     QFETCH(QString, resourceClass);
     QFETCH(QString, resourceName);
     QFETCH(bool, result);
-    const WindowInfo windowData(s_windowCaption, resourceClass, resourceName, WindowState::Unimportant);
+    const WindowInfo windowData(s_windowCaption, resourceClass, resourceName, WindowStates());
 
-    m_condition->setNegate(negate);
+    m_condition->setNegateWindowClass(negate);
     m_condition->setWindowClass(QRegularExpression(regex));
 
     QCOMPARE(m_condition->isWindowClassRegexSubConditionSatisfied(windowData), result);
@@ -74,7 +76,7 @@ void TestCondition::isWindowStateSubConditionSatisfied_subConditionNotSet_return
 
 void TestCondition::isWindowStateSubConditionSatisfied_negatedAndSubConditionNotSet_returnsTrue()
 {
-    m_condition->setNegate(true);
+    m_condition->setNegateWindowState(true);
 
     QVERIFY(m_condition->isWindowStateSubConditionSatisfied(m_normalWindow));
 }
@@ -106,7 +108,7 @@ void TestCondition::isWindowStateSubConditionSatisfied()
     QFETCH(bool, result);
     const WindowInfo windowData(s_windowCaption, s_windowClass, s_windowClass, static_cast<WindowState>(windowState));
 
-    m_condition->setNegate(negate);
+    m_condition->setNegateWindowState(negate);
     m_condition->setWindowState(static_cast<WindowState>(conditionWindowState));
 
     QCOMPARE(m_condition->isWindowStateSubConditionSatisfied(windowData), result);
@@ -114,5 +116,5 @@ void TestCondition::isWindowStateSubConditionSatisfied()
 
 }
 
-QTEST_MAIN(libgestures::TestCondition)
+QTEST_GUILESS_MAIN(libgestures::TestCondition)
 #include "test_condition.moc"

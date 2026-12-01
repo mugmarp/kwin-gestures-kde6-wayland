@@ -69,9 +69,10 @@ forward-only shortcut. Separate gesture behavior from app-switcher visual style.
 
 Build the KWin adapter in CI against supported KWin versions. Correct the existing
 6.3/6.5 event-API boundary with version-specific builds, rather than untested claims.
-Existing legacy tests need auditing because some still call removed APIs. Ship a
-reviewable config migration that replaces conflicting vertical bindings and leaves
-all other input behavior alone. Installation/live configuration is a separate step.
+The stale legacy tests have now been updated and a native build job has been added;
+remote execution and a version matrix remain outstanding. Ship a reviewable config
+migration that replaces conflicting vertical bindings and leaves all other input
+behavior alone. Installation/live configuration is a separate step.
 
 ## Evidence
 
@@ -115,7 +116,7 @@ cmake --build build-stateful-swipes --target testDesktopSwipe kwin_gestures -j 3
 ctest --test-dir build-stateful-swipes -R '^desktop_swipe$' --output-on-failure
 ```
 
-## Phase 2 integration results (2026-12-01)
+## Initial phase 2 integration results (2026-12-01)
 
 The opt-in driver sends synthetic swipe events through the real input spies and
 filters in a virtual KWin 6.6.7 instance. A private D-Bus session and separate XDG
@@ -154,3 +155,38 @@ continuous reversal still need validation. No claim of complete Windows parity.
 
 Reproduce using `tests/integration/README.md`. The original 16-pass unit suite was
 also rerun successfully. The legacy tests are still outside this validation.
+
+## Audit hardening results (2026-12-01)
+
+Following the audit of commit `5411d94`:
+
+- Reject duplicate or overlapping desktop swipe bindings during YAML loading,
+  including legacy shortcut entries, direction aliases and finger ranges. Reject
+  rather than assuming that speed or application conditions are mutually exclusive.
+- Retain swipe candidates through sub-five-unit initial movement and deliver the
+  buffered displacement when the axis settles. Regression cases cover zero,
+  sideways, opposite-direction and diagonal preludes, small-update accumulation,
+  cancellation/reset and jitter that never leaves the deadband.
+- Exercise irregular streams over separate D-Bus calls with pauses, verify
+  release-only execution/cancellation, and reject a conflicting reload while
+  retaining the last valid native bindings. The compositor suite now passes
+  17 checks rather than the original 14.
+- Update legacy tests to the current provider, independent condition-negation,
+  action lifecycle, threshold-range and signal APIs. Preserve their condition,
+  interval, direction and early-blocking coverage without changing production
+  hold/pinch behavior. All six CTest targets pass after a complete native build
+  and in a fresh library-only build. The desktop-swipe QtTest binary reports
+  31 passes including setup/cleanup.
+- Add an Ubuntu 26.04 CI job that compiles the native plugin and integration
+  fixtures and runs unit tests. The existing library-only job remains. The
+  workflow parses locally but has not been pushed or executed on GitHub; virtual
+  compositor checks remain explicit local runs, not implied CI results.
+
+No merge, push, installation or live configuration change was performed. The
+initial deadband changes when custom swipe updates begin; it is documented above.
+Thresholds still accumulate absolute travel after recognition, so full reversal
+semantics and net-displacement thresholds remain a Windows-reference decision.
+Continuous animation, directional app switching, four-finger vertical parity,
+physical-device/lockscreen validation, version compatibility and the no-match
+KRunner search issue remain unfinished. These results establish the repaired
+vertical-swipe paths, not complete Windows gesture parity.

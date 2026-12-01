@@ -30,11 +30,9 @@ private slots:
     void isWindowStateSubConditionSatisfied_data();
     void isWindowStateSubConditionSatisfied();
 private:
-    const std::shared_ptr<MockWindowInfoProvider> m_noActiveWindowProvider = std::make_shared<MockWindowInfoProvider>(std::nullopt);
-    const std::shared_ptr<MockWindowInfoProvider> m_normalWindowProvider = std::make_shared<MockWindowInfoProvider>(std::make_optional<WindowInfo>(s_windowCaption, s_windowClass, s_windowClass, WindowState::Unimportant));
-    const WindowInfo m_normalWindow = m_normalWindowProvider->activeWindow().value();
+    const WindowInfo m_normalWindow{s_windowCaption, s_windowClass, s_windowClass, WindowStates()};
+    std::shared_ptr<Condition> m_condition;
 
-    std::shared_ptr<Condition> m_condition = std::make_shared<Condition>(m_normalWindowProvider);
 };
 
 }
