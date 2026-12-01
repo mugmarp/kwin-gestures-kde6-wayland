@@ -12,6 +12,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(BUILD_KWIN_EFFECT "Build the KWin effect" ON)
 option(BUILD_TESTS "Build tests" OFF)
+option(BUILD_KWIN_INTEGRATION_TESTS "Build the isolated-compositor swipe test driver (never installed)" OFF)
+if(BUILD_KWIN_INTEGRATION_TESTS AND (NOT BUILD_TESTS OR NOT BUILD_KWIN_EFFECT))
+    message(FATAL_ERROR "KWin integration tests require BUILD_TESTS and BUILD_KWIN_EFFECT")
+endif()
 
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE "Release" CACHE STRING "Choose Release or Debug" FORCE)

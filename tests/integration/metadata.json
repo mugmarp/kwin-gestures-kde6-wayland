@@ -1,0 +1,8 @@
+{
+    "KPlugin": {
+        "Name": "Isolated swipe integration driver",
+        "Description": "Synthetic input for a private test compositor only",
+        "EnabledByDefault": false,
+        "License": "GPL"
+    }
+}

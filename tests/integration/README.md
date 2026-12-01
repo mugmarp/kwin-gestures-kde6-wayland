@@ -1,0 +1,34 @@
+# Isolated KWin swipe checks
+
+This opt-in suite starts a virtual KWin on a private D-Bus session, stages the
+candidate binary in a private Qt plugin directory, and uses separate XDG config,
+data, state, cache and runtime directories. It never installs a plugin, sends
+commands to the user's D-Bus session, or changes the live gesture configuration.
+
+Requires KWin 6.5+ development files, Qt Widgets/QML, Python 3, `qdbus6`,
+`dbus-run-session`, and a functioning virtual KWin renderer. Validated on KWin
+6.6.7 / Qt 6.10.2. Run from the repository root:
+
+```sh
+cmake -S . -B build-stateful-swipes -DBUILD_TESTS=ON -DBUILD_KWIN_EFFECT=ON -DBUILD_KWIN_INTEGRATION_TESTS=ON -DCMAKE_BUILD_TYPE=Debug -DCMAKE_INSTALL_PREFIX=/usr
+cmake --build build-stateful-swipes --target kwin_gestures kwin_gestures_test_driver testSwipeWindows -j 3
+python3 tests/integration/run.py --build-dir build-stateful-swipes --baseline
+python3 tests/integration/run.py --build-dir build-stateful-swipes
+```
+
+The driver is not installed and refuses loading unless
+`KWIN_GESTURES_INTEGRATION_TEST=1`. Do not load it into a normal desktop session.
+The runner checks `/proc/<private-kwin-pid>/maps` to verify the staged candidate
+was actually loaded, and retains logs under `build-stateful-swipes/integration-*`.
+Synthetic events enter KWin's input spies and filters; they do not emulate the
+touchpad hardware or libinput recognition. No tap, hold or pinch events are sent.
+
+The private compositor keeps activities support enabled: disabling it caused
+Overview to crash during QML construction. The search check uses text matching a
+real test window. A no-match search activated KRunner services and caused a Qt
+cross-thread abort in this private environment; that path is not covered by the
+passing check and remains to be investigated. Screen locking, physical gesture
+feel, visual animation timing and Windows reference behavior remain separate tests.
+
+Do not register this suite as an ordinary unit test or install the driver. The
+explicit invocation and private session are essential to its isolation.
