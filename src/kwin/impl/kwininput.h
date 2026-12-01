@@ -3,7 +3,7 @@
 #include "libgestures/input.h"
 
 #include "core/inputdevice.h"
-#include "kwin/input.h"
+#include "input.h"
 
 class InputDevice : public KWin::InputDevice
 {

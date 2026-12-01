@@ -1,6 +1,6 @@
 #include "inputfilter.h"
 #include "input_event_spy.h"
-#include <kwin/input_event.h>
+#include <input_event.h>
 
 #include "wayland_server.h"
 #include <utility>
@@ -20,8 +20,8 @@ void GestureInputEventFilter::setTouchpadGestureRecognizer(const std::shared_ptr
     m_touchpadGestureRecognizer = gestureRecognizer;
 }
 
-#ifdef KWIN_6_3_OR_GREATER
-// KWin 6.3+ event-based API implementations
+#ifdef KWIN_6_5_OR_GREATER
+// KWin 6.5+ event-based API implementations
 
 bool GestureInputEventFilter::holdGestureBegin(KWin::PointerHoldGestureBeginEvent *event)
 {
@@ -221,7 +221,7 @@ bool GestureInputEventFilter::pinchGestureCancelled(KWin::PointerPinchGestureCan
 }
 
 #else
-// Legacy KWin < 6.3 API implementations
+// Legacy KWin < 6.5 API implementations
 
 bool GestureInputEventFilter::holdGestureBegin(int fingerCount, std::chrono::microseconds time)
 {
@@ -266,8 +266,12 @@ bool GestureInputEventFilter::holdGestureEnd(std::chrono::microseconds time)
 #endif
 
     if (m_touchpadGestureFingerCount >= 3 && m_touchpadGestureRecognizer->holdGestureEnd()) {
-        KWin::input()->processSpies(&KWin::InputEventSpy::holdGestureCancelled, &time);
-        KWin::input()->processFilters(&KWin::InputEventFilter::holdGestureCancelled, &time);
+        KWin::input()->processSpies([time](KWin::InputEventSpy *spy) {
+            spy->holdGestureCancelled(time);
+        });
+        KWin::input()->processFilters([time](KWin::InputEventFilter *filter) {
+            return filter->holdGestureCancelled(time);
+        });
         return true;
     }
 
@@ -340,8 +344,12 @@ bool GestureInputEventFilter::swipeGestureEnd(std::chrono::microseconds time)
 #endif
 
     if (m_touchpadGestureFingerCount >= 3 && m_touchpadGestureRecognizer->swipeGestureEnd()) {
-        KWin::input()->processSpies(&KWin::InputEventSpy::swipeGestureCancelled, &time);
-        KWin::input()->processFilters(&KWin::InputEventFilter::swipeGestureCancelled, &time);
+        KWin::input()->processSpies([time](KWin::InputEventSpy *spy) {
+            spy->swipeGestureCancelled(time);
+        });
+        KWin::input()->processFilters([time](KWin::InputEventFilter *filter) {
+            return filter->swipeGestureCancelled(time);
+        });
         return true;
     }
 
@@ -412,8 +420,12 @@ bool GestureInputEventFilter::pinchGestureEnd(std::chrono::microseconds time)
 #endif
 
     if (m_touchpadGestureFingerCount >= 2 && m_touchpadGestureRecognizer->pinchGestureEnd()) {
-        KWin::input()->processSpies(&KWin::InputEventSpy::pinchGestureCancelled, &time);
-        KWin::input()->processFilters(&KWin::InputEventFilter::pinchGestureCancelled, &time);
+        KWin::input()->processSpies([time](KWin::InputEventSpy *spy) {
+            spy->pinchGestureCancelled(time);
+        });
+        KWin::input()->processFilters([time](KWin::InputEventFilter *filter) {
+            return filter->pinchGestureCancelled(time);
+        });
         return true;
     }
 
