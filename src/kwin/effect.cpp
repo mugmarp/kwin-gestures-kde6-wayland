@@ -1,4 +1,5 @@
 #include "effect.h"
+#include "impl/kwindesktopcontroller.h"
 #include "libgestures/yaml_convert.h"
 
 #include <QDir>
@@ -10,6 +11,7 @@ const QString configFile = QStandardPaths::writableLocation(QStandardPaths::Conf
 
 Effect::Effect()
 {
+    libgestures::DesktopController::setImplementation(new KWinDesktopController);
     libgestures::Input::setImplementation(new KWinInput);
     libgestures::WindowInfoProvider::setImplementation(new KWinWindowInfoProvider);
 
@@ -32,6 +34,7 @@ Effect::Effect()
 
 Effect::~Effect()
 {
+    libgestures::DesktopController::setImplementation(new libgestures::DesktopController);
     if (KWin::input()) {
         KWin::input()->uninstallInputEventFilter(m_inputEventFilter.get());
     }
