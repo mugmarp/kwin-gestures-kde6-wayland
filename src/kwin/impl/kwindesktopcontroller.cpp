@@ -2,6 +2,7 @@
 
 #include "effect/effecthandler.h"
 #include "effect/quickeffect.h"
+#include "wayland_server.h"
 #include "workspace.h"
 #include <QQmlComponent>
 #include <QTimer>
@@ -13,7 +14,10 @@ DesktopState KWinDesktopController::state() const
 {
     if (!KWin::effects || !KWin::workspace())
         return DesktopState::Unavailable;
-    if (KWin::effects->isScreenLocked())
+    // The effects API reports only a completed lock. The input API also covers
+    // AcquiringLock, when queued desktop actions must already be suppressed.
+    if ((KWin::waylandServer() && KWin::waylandServer()->isScreenLocked())
+        || KWin::effects->isScreenLocked())
         return DesktopState::Locked;
 
     auto *overview = KWin::effects->findEffect(QStringLiteral("overview"));
