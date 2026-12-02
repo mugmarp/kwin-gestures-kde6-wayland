@@ -224,3 +224,35 @@ does not export TabBox headers. The public effects API exposes current selection
 selection changes and closing, but no matching switcher-opening method. These
 facts rule out assuming that the existing shortcut action already provides the
 required lifecycle. No horizontal binding or synthetic held modifier was added.
+
+## Lock acquisition and remote CI (2026-12-02)
+
+The first pushed branch check passed all four GitHub Actions jobs:
+[Test run for 9f34d6a](https://github.com/mugmarp/kwin-gestures-kde6-wayland/actions/runs/46886039044).
+The user explicitly authorized enabling the previously manually disabled `Test`
+workflow. Other workflows were left unchanged, and a manual-run trigger was added.
+No merge or installation took place.
+
+Further isolated testing found that `EffectsHandler::isScreenLocked()` reports
+only `Locked`, while `WaylandServer::isScreenLocked()` includes `AcquiringLock`.
+A completed DOWN queued before lock acquisition could therefore enable Show
+Desktop after input was already blocked. The new regression failed on that exact
+state change before the fix. The desktop controller now checks the input lock
+as well as the effects lock, suppressing actions throughout acquisition.
+
+The separate lock-acquisition mode exercises actual native locking and real queued
+plugin work without faking lock state. It has three passing checks: input locking
+precedes the effects locked flag, the queued desktop action stays blocked, and
+additional native input swipes have no desktop/effect side effects. Both the
+private KWin and its D-Bus-activated services use the private system-bus address,
+so this test cannot change the host logind session's locked hint.
+
+Full displayed-lockscreen, authentication and unlock recovery checks remain
+outstanding: the greeter's layer-shell integration failed in the private session.
+The passing checks dispatch work during acquisition before greeter I/O and then
+terminate the private session. No keyboard/tap events or password changes are
+involved. See the [runner instructions](../tests/integration/README.md).
+
+Primary source distinction:
+[effects locked state](https://github.com/KDE/kwin/blob/v6.6.7/src/effect/effecthandler.cpp),
+[native input locked state](https://github.com/KDE/kwin/blob/v6.6.7/src/wayland_server.cpp).
