@@ -5,9 +5,12 @@
 #include "input_event.h"
 #include "input_event_spy.h"
 #include "virtualdesktops.h"
+#include "wayland_server.h"
 #include "window.h"
 #include "workspace.h"
 #include <QDBusConnection>
+#include <QCoreApplication>
+#include <QEvent>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -32,6 +35,8 @@ public Q_SLOTS:
     {
         QJsonObject data;
         data["showingDesktop"] = KWin::workspace()->showingDesktop();
+        data["screenLocked"] = KWin::effects->isScreenLocked();
+        data["inputLocked"] = KWin::waylandServer()->isScreenLocked();
         data["desktop"] = int(KWin::VirtualDesktopManager::self()->current());
         data["screens"] = int(KWin::effects->screens().size());
         data["activeEffects"] = QJsonArray::fromStringList(KWin::effects->activeEffects());
@@ -55,6 +60,7 @@ public Q_SLOTS:
             QJsonObject item;
             item["caption"] = window->caption();
             item["minimized"] = window->isMinimized();
+            item["lockScreen"] = window->isLockScreen();
             item["hiddenByShowDesktop"] = window->isHiddenByShowDesktop();
             windows.append(item);
         }
@@ -133,6 +139,39 @@ public Q_SLOTS:
     {
         swipe(3, 0, -400, false);
         KWin::workspace()->setShowingDesktop(true);
+    }
+
+    bool lockScreen()
+    {
+        // Require the private system bus too: KSldApp must not update the real
+        // logind session's locked hint while this test is running.
+        if (qEnvironmentVariableIsEmpty("DBUS_SYSTEM_BUS_ADDRESS")
+            || qgetenv("DBUS_SYSTEM_BUS_ADDRESS") != qgetenv("DBUS_SESSION_BUS_ADDRESS"))
+            return false;
+        auto *locker = QDBusConnection::sessionBus().objectRegisteredAt(QStringLiteral("/ScreenSaver"));
+        return locker && QMetaObject::invokeMethod(locker, "Lock", Qt::DirectConnection)
+            && KWin::waylandServer()->isScreenLocked();
+    }
+
+    QString swipeThenLock()
+    {
+        if (qEnvironmentVariableIsEmpty("DBUS_SYSTEM_BUS_ADDRESS")
+            || qgetenv("DBUS_SYSTEM_BUS_ADDRESS") != qgetenv("DBUS_SESSION_BUS_ADDRESS"))
+            return QStringLiteral("{}");
+        swipe(3, 0, 400, false);
+        QJsonObject result;
+        result["lockAccepted"] = lockScreen();
+        result["beforeDispatch"] = QJsonDocument::fromJson(snapshot().toUtf8()).object();
+        // Run the queued zero-timer operation while native lock acquisition is
+        // active, before greeter I/O can complete or fail. This schedules real
+        // plugin work; it does not fake or override either KWin lock state.
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        result["afterDispatch"] = QJsonDocument::fromJson(snapshot().toUtf8()).object();
+        swipe(3, 0, -400, false);
+        swipe(3, 0, 400, false);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        result["afterLockedInput"] = QJsonDocument::fromJson(snapshot().toUtf8()).object();
+        return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
     }
 
     bool invalidateOverviewDelegate()

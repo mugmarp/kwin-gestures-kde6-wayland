@@ -46,7 +46,7 @@ def inactive(s):
     return not s["overviewOwnsScreen"] and "overview" not in s["activeEffects"]
 
 
-def run_session(root, baseline=False):
+def run_session(root, baseline=False, lock_acquisition=False):
     owner = subprocess.run(["qdbus6", "org.freedesktop.DBus", "/org/freedesktop/DBus",
                             "org.freedesktop.DBus.NameHasOwner", "org.kde.KWin"],
                            capture_output=True, text=True, timeout=2, check=True)
@@ -54,11 +54,18 @@ def run_session(root, baseline=False):
         raise RuntimeError("Refusing to run on a bus that already has a compositor")
     if Path(os.environ["XDG_CONFIG_HOME"]) != root / "config":
         raise RuntimeError("Private configuration directory does not match the test session")
+    # Prevent the private screen locker and activated services from contacting
+    # host logind/UPower over the system bus. The private session bus has neither.
+    os.environ["DBUS_SYSTEM_BUS_ADDRESS"] = os.environ["DBUS_SESSION_BUS_ADDRESS"]
+    # Update only this private bus's activation environment, never systemd's
+    # environment. Otherwise services started by dbus-daemon retain the host bus.
+    subprocess.run(["dbus-update-activation-environment", "DBUS_SYSTEM_BUS_ADDRESS"],
+                   check=True, timeout=2)
     processes = []
     with (root / "kwin.log").open("w") as log:
         kwin = subprocess.Popen(
             ["kwin_wayland", "--virtual", "--width", "1024", "--height", "768", "--socket", "swipe-integration",
-             "--no-lockscreen"], stdout=log, stderr=log,
+             *([] if lock_acquisition else ["--no-lockscreen"])], stdout=log, stderr=log,
         )
         processes.append(kwin)
         try:
@@ -95,6 +102,11 @@ def run_session(root, baseline=False):
             wait_for(lambda s: len([w for w in s["windows"] if w["caption"].startswith("Swipe ")]) == 2,
                      "Test windows mapped")
             assert call("/SwipeTest", "org.kde.kwin.SwipeTest.minimizeWindow", "Swipe Minimized") == "true"
+
+            if lock_acquisition:
+                run_lock_acquisition_checks()
+                print("All isolated lock-acquisition checks passed", flush=True)
+                return
 
             # Separate calls allow timers, effects and other events to run between
             # irregular movement updates; timestamps alone do not simulate this.
@@ -235,15 +247,34 @@ def run_session(root, baseline=False):
                         process.wait()
 
 
+def run_lock_acquisition_checks():
+    before = snapshot()
+    assert not before["inputLocked"] and inactive(before) and not before["showingDesktop"], before
+    result = json.loads(call("/SwipeTest", "org.kde.kwin.SwipeTest.swipeThenLock"))
+    assert result.get("lockAccepted"), result
+    acquiring = result["beforeDispatch"]
+    assert acquiring["inputLocked"] and not acquiring["screenLocked"], result
+    print("PASS: real native lock acquisition precedes the effects locked state", flush=True)
+    state = result["afterDispatch"]
+    assert state["inputLocked"] and not state["showingDesktop"] and inactive(state), result
+    print("PASS: queued desktop action is blocked during lock acquisition", flush=True)
+    state = result["afterLockedInput"]
+    assert state["inputLocked"] and not state["showingDesktop"] and inactive(state), result
+    assert state["desktop"] == before["desktop"], result
+    print("PASS: native input filters block additional swipes during lock acquisition", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build-dir", type=Path, required=True)
-    parser.add_argument("--baseline", action="store_true", help="Check built-in Overview without loading the candidate")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--baseline", action="store_true", help="Check built-in Overview without loading the candidate")
+    mode.add_argument("--lock-acquisition", action="store_true", help="Check native lock acquisition before the greeter completes")
     parser.add_argument("--inside-session", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.inside_session:
         assert os.environ.get("KWIN_GESTURES_INTEGRATION_TEST") == "1"
-        run_session(args.inside_session, args.baseline)
+        run_session(args.inside_session, args.baseline, args.lock_acquisition)
         return
 
     build = args.build_dir.resolve()
@@ -261,6 +292,8 @@ def main():
     source = Path(__file__).resolve().parents[2]
     shutil.copy2(source / "examples/kwingestures-windows11-swipes.yml", root / "config/kwingestures.yml")
     (root / "config/kwinrc").write_text("[Desktops]\nNumber=4\nRows=2\n[Plugins]\noverviewEnabled=true\n")
+    (root / "config/kscreenlockerrc").write_text(
+        "[Daemon]\nAutolock=false\nLockOnResume=false\n")
     env = dict(os.environ, XDG_CONFIG_HOME=str(root / "config"), XDG_DATA_HOME=str(root / "data"),
                XDG_CACHE_HOME=str(root / "cache"), XDG_RUNTIME_DIR=str(root / "runtime"),
                XDG_STATE_HOME=str(root / "state"),
@@ -276,6 +309,8 @@ def main():
                    "--build-dir", str(build), "--inside-session", str(root)]
         if args.baseline:
             command.append("--baseline")
+        if args.lock_acquisition:
+            command.append("--lock-acquisition")
         process = subprocess.Popen(command,
                                    env=env, stdout=log, stderr=log, start_new_session=True)
         try:
