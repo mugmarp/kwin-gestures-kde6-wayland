@@ -79,6 +79,9 @@ public:
     bool swipeGestureEnd();
     void swipeGestureCancel();
 
+    /** Distinguish tentative deadband buffering from a direction selected for a swipe. */
+    bool swipeDirectionDetermined() const { return m_currentSwipeAxis != Axis::None; }
+
     /**
      * @param fingerCount Amount of fingers currently on the input device.
      */

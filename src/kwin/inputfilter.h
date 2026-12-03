@@ -57,6 +57,18 @@ public:
 #endif
 
 private:
+    bool beginSwipe(int fingers, std::chrono::microseconds time);
+    bool updateSwipe(const QPointF &delta, std::chrono::microseconds time);
+    bool finishSwipe(std::chrono::microseconds time, bool cancelled);
+    void abandonSwipe(bool blockRemainder);
+    void resetSwipe();
+    void cancelNativeSwipe(std::chrono::microseconds time);
+
+    // Physical swipe ownership outlives recognition and configuration reloads.
+    bool m_swipeInProgress = false;
+    bool m_swipeClaimed = false;
+    bool m_swipeDiscarded = false;
+    int m_swipeFingerCount = 0;
     std::shared_ptr<libgestures::GestureRecognizer> m_touchpadGestureRecognizer = std::make_shared<libgestures::GestureRecognizer>();
     /**
      * Amount of fingers currently on the touchpad.
