@@ -108,6 +108,54 @@ def run_session(root, baseline=False, lock_acquisition=False):
                 print("All isolated lock-acquisition checks passed", flush=True)
                 return
 
+            # The old stream has no end/cancel; a fresh begin must reset it.
+            for fingers in (3, 4):
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", 3)
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", 0, 40)
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", fingers)
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", 0, 1)
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.finishSwipe", False)
+                state = wait_for(inactive, "Interrupted swipe cancellation settles")
+                assert inactive(state) and not state["showingDesktop"] and state["desktop"] == 1, state
+            print("PASS: new three/four-finger begins discard an unfinished custom swipe", flush=True)
+
+            # Reload a real effect while its custom UP stream is still active.
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", 3)
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", 0, -40)
+            call("/Effects", "org.kde.kwin.Effects.reconfigureEffect", "kwin_gestures")
+            for _ in range(10):
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", 0, -40)
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.finishSwipe", False)
+            time.sleep(.4)
+            state = snapshot()
+            assert state["desktop"] == 1 and inactive(state) and not state["showingDesktop"], state
+            swipe(-400)
+            wait_for(lambda s: s["overviewOwnsScreen"], "Fresh UP after interrupted reload")
+            swipe(400)
+            wait_for(inactive, "Close Overview after reload recovery")
+            print("PASS: mid-swipe reload blocks native desktop switching and fresh swipes recover", flush=True)
+
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", 3)
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", 0, 0)
+            for _ in range(10):
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", -40, 0)
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.finishSwipe", False)
+            wait_for(lambda s: s["desktop"] == 2, "Unclaimed three-finger horizontal after jitter")
+            swipe(x=400, fingers=4)
+            wait_for(lambda s: s["desktop"] == 1 and "slide" not in s["activeEffects"], "Return from horizontal navigation")
+            print("PASS: tentative vertical candidates do not swallow unclaimed horizontal swipes", flush=True)
+
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", 4)
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", -40, 0)
+            call("/Effects", "org.kde.kwin.Effects.reconfigureEffect", "kwin_gestures")
+            for _ in range(9):
+                call("/SwipeTest", "org.kde.kwin.SwipeTest.updateSwipe", -40, 0)
+            call("/SwipeTest", "org.kde.kwin.SwipeTest.finishSwipe", False)
+            wait_for(lambda s: s["desktop"] == 2, "Unclaimed native swipe survives reload")
+            swipe(x=400, fingers=4)
+            wait_for(lambda s: s["desktop"] == 1 and "slide" not in s["activeEffects"], "Return after native reload check")
+            print("PASS: reload preserves an unclaimed native four-finger swipe", flush=True)
+
             # Separate calls allow timers, effects and other events to run between
             # irregular movement updates; timestamps alone do not simulate this.
             call("/SwipeTest", "org.kde.kwin.SwipeTest.beginSwipe", 3)
@@ -159,7 +207,20 @@ def run_session(root, baseline=False, lock_acquisition=False):
             print("PASS: DOWN closes Overview with search text and does not show desktop", flush=True)
 
             call("/SwipeTest", "org.kde.kwin.SwipeTest.setShowingDesktop", True)
-            call("/KWin", "org.kde.KWin.reconfigure")
+            # Raise UP's threshold, explicitly reload and prove the changed
+            # binding is active before restoring it. Keep UP claimed so native
+            # gestures cannot clear Show Desktop independently of this action.
+            config_path = root / "config/kwingestures.yml"
+            valid_config = config_path.read_text()
+            raised_threshold = valid_config.replace("threshold: 20", "threshold: 10000", 1)
+            assert raised_threshold != valid_config
+            config_path.write_text(raised_threshold)
+            call("/Effects", "org.kde.kwin.Effects.reconfigureEffect", "kwin_gestures")
+            swipe(-40)
+            wait_for(lambda s: s["showingDesktop"] and "slide" not in s["activeEffects"],
+                     "Raised UP threshold is effective after explicit reload")
+            config_path.write_text(valid_config)
+            call("/Effects", "org.kde.kwin.Effects.reconfigureEffect", "kwin_gestures")
             swipe(-400)
             wait_for(lambda s: not s["showingDesktop"] and inactive(s), "External desktop state survives reload")
             print("PASS: external Show Desktop and config reload are respected", flush=True)
@@ -172,7 +233,7 @@ def run_session(root, baseline=False, lock_acquisition=False):
             config_path = root / "config/kwingestures.yml"
             valid_config = config_path.read_text()
             config_path.write_text(valid_config + "\n    - type: swipe\n      fingers: 3\n      direction: up\n      actions: [{ desktop_swipe: up }]\n")
-            call("/KWin", "org.kde.KWin.reconfigure")
+            call("/Effects", "org.kde.kwin.Effects.reconfigureEffect", "kwin_gestures")
             assert "desktop_swipe conflicts with swipe binding" in (root / "kwin.log").read_text()
             call("/SwipeTest", "org.kde.kwin.SwipeTest.setShowingDesktop", True)
             swipe(-400)
@@ -180,7 +241,7 @@ def run_session(root, baseline=False, lock_acquisition=False):
             time.sleep(0.15)
             assert inactive(snapshot()), snapshot()
             config_path.write_text(valid_config)
-            call("/KWin", "org.kde.KWin.reconfigure")
+            call("/Effects", "org.kde.kwin.Effects.reconfigureEffect", "kwin_gestures")
             print("PASS: conflicting reload is rejected and the last valid bindings remain active", flush=True)
 
             before = snapshot()
