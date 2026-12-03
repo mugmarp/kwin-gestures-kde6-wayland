@@ -31,7 +31,19 @@ The irregular-stream regression sends begin/update/end over separate D-Bus calls
 with pauses, allowing real event-loop work between updates. It checks initial
 sideways jitter, release-only execution, and cancellation. A conflicting-reload
 case confirms the parser rejects overlapping bindings and retains the last valid
-configuration. The expanded candidate run currently has 17 checks.
+configuration. The expanded candidate run currently has 21 checks.
+
+The lifecycle checks begin a fresh three/four-finger stream without ending the
+old custom swipe, reload midway through a claimed UP swipe, and verify normal
+swipes recover. A claimed stream stays blocked through physical release even
+when recognition is cancelled or its configuration is replaced. Tentative
+deadband buffering does not permanently claim unbound horizontal gestures, and
+reload preserves an unclaimed native four-finger desktop swipe.
+
+Successful reload uses `/Effects` `reconfigureEffect("kwin_gestures")`, raises
+UP's threshold and proves the changed binding takes effect before restoring it.
+A general `/KWin` reconfigure does not force an existing effect to reload.
+Rejected reloads still retain the previous valid configuration.
 
 The private compositor keeps activities support enabled: disabling it caused
 Overview to crash during QML construction. The search check uses text matching a

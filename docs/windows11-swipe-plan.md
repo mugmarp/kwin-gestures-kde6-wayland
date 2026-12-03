@@ -256,3 +256,43 @@ involved. See the [runner instructions](../tests/integration/README.md).
 Primary source distinction:
 [effects locked state](https://github.com/KDE/kwin/blob/v6.6.7/src/effect/effecthandler.cpp),
 [native input locked state](https://github.com/KDE/kwin/blob/v6.6.7/src/wayland_server.cpp).
+
+## Interrupted swipe and reload fixes (2026-12-03)
+
+The re-audit reproduced two lifecycle failures despite the existing passing
+suites. A missing end event left old recognition active: a new one-unit
+three/four-finger gesture could execute the old three-finger DOWN action. A real
+effect reload during an UP stream discarded its custom ownership and let the
+remaining movement switch from virtual desktop 1 to 3. The original successful
+reload check used general KWin reconfiguration, which did not force this effect
+to reload.
+
+A fresh swipe begin now cancels unfinished swipe recognition before evaluating
+the new finger count. The native filter keeps separate physical swipe state
+through release, independently of the currently loaded recognizer. Reload
+cancels recognition while retaining any existing claim; lock acquisition
+cancels recognition and blocks the interrupted stream. A new begin cancels the
+old native stream before starting afresh. Orphaned recognition therefore cannot
+turn a short or four-finger gesture into an old three-finger action.
+
+Claimed streams stay consumed even if their candidates disappear. Initial
+deadband buffering remains tentative: it does not permanently capture an
+unbound horizontal stream. Unclaimed native four-finger streams continue across
+reload. Hold and pinch method bodies, tapping settings and the installed plugin
+are unchanged. Cancellation actions belonging to interrupted custom swipes
+receive their normal cancellation notification.
+
+The three new recognizer regression rows fail before the fix and pass afterward.
+The desktop-swipe QtTest suite now reports 34 passes including setup/cleanup.
+The isolated candidate suite passes 21 checks, the acquisition suite passes its
+three checks, and stock Overview passes its baseline. All six unit targets and
+the native builds against KWin 6.3.4, 6.4.5 and 6.6.7 pass locally.
+
+The reload check now explicitly reloads the effect, raises UP's threshold,
+verifies the changed binding, then restores the original threshold and verifies
+restoration. It retains the rejected-reload regression as a separate case.
+Reversal selection and accumulated-travel thresholds remain the documented
+motion limitations; no unverified Windows policy was introduced in this fix.
+Physical-device, full lockscreen authentication/unlock and horizontal Windows
+reference validation remain outstanding. No merge or installation is part of
+these fixes.

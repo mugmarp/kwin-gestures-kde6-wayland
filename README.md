@@ -53,7 +53,7 @@ sudo make install
 | Limitation | Status | Notes |
 |------------|--------|-------|
 | **Hold gesture `holdGestureUpdate`** | ⚠️ Partial | Internal updates are synthesized via the existing 1ms timer |
-| **Screen lock handling** | ✅ Fixed | Guarded for older KWin |
+| **Screen lock handling** | ⚠️ Partial | Acquisition guard and interrupted-swipe recovery covered; full displayed-lockscreen/unlock testing remains outstanding |
 | **X11 support** | ❌ Not supported | Upstream — Wayland only |
 | **3/4-finger pinch on 2-finger touchpads** | ⚠️ Hardware limit | libinput interprets as swipe; move 2 fingers opposite |
 
