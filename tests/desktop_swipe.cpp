@@ -260,6 +260,31 @@ gestures:
         r->swipeGestureEnd();
         QVERIFY(desktop->operations.empty());
     }
+
+    void newBeginDiscardsAnUnfinishedSwipe_data()
+    {
+        QTest::addColumn<int>("fingers");
+        QTest::addColumn<double>("delta");
+        QTest::newRow("short three-finger") << 3 << 1.0;
+        QTest::newRow("short four-finger") << 4 << 1.0;
+        QTest::newRow("long four-finger") << 4 << 40.0;
+    }
+    void newBeginDiscardsAnUnfinishedSwipe()
+    {
+        QFETCH(int, fingers);
+        QFETCH(double, delta);
+        auto r = recognizer();
+        bool ended = false;
+        r->swipeGestureBegin(3);
+        r->swipeGestureUpdate(QPointF(0, 40), ended);
+        // The previous end/cancel was swallowed upstream, e.g. while locking.
+        r->swipeGestureBegin(fingers);
+        r->swipeGestureUpdate(QPointF(0, delta), ended);
+        r->swipeGestureEnd();
+        QVERIFY(desktop->operations.empty());
+        swipe(r, -40);
+        QCOMPARE(desktop->operations, std::vector<DesktopOperation>{DesktopOperation::OpenOverview});
+    }
 };
 
 QTEST_GUILESS_MAIN(TestDesktopSwipe)

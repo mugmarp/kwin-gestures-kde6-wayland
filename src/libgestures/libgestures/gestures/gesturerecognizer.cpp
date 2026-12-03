@@ -193,6 +193,10 @@ bool GestureRecognizer::holdGestureEnd()
 
 void GestureRecognizer::swipeGestureBegin(const uint8_t &fingerCount)
 {
+    // An upstream filter may have swallowed the previous end/cancel. A new
+    // physical begin must never inherit its candidates, distance or finger count.
+    if (!m_activeSwipeGestures.empty() || m_currentSwipeAxis != Axis::None || !m_currentSwipeDelta.isNull())
+        swipeGestureCancel();
     gestureBegin(fingerCount, m_activeSwipeGestures);
 }
 
